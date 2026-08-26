@@ -128,3 +128,19 @@ I want to extend the app inGEO audit.
 I need api service for the website audit process.
 Where I will provide the domain name and it will return the audit report as a pdf link and json file.
 
+
+
+
+
+
+
+The process will be change :  
+1. When click GEO audit , it will ask for the website link and email id.
+
+2. If both are submitted , then it will show the loading screen with the processing bar.Right now the audit functionality wirking after login, but i want it without login.
+
+3. After completed the process, it will show the audit report. But the main concern is, it will show the half report, below that showing the login button, like the design "Free AI SEO Audit" design.
+
+
+Login button will redirect to the login page.
+Login page Design will be the same like Home page design. Only header and footer will be there. middle content area will be replace by login, registration and forget password area.
