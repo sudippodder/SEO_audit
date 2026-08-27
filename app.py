@@ -46,6 +46,7 @@ from utils.storage import create_user, get_user_by_email, update_user_password, 
 from utils.auth import hash_password, verify_password, generate_temp_password, send_forgot_password_email
 from utils.pdf_export import generate_pdf
 from itsdangerous import URLSafeTimedSerializer
+from cms_pages import CMS_PAGES_DATA
 
 AUTH_SECRET_KEY = os.environ.get("AUTH_SECRET_KEY", "seo_audit_secure_session_secret_2026")
 _serializer = URLSafeTimedSerializer(AUTH_SECRET_KEY)
@@ -576,6 +577,42 @@ div[data-testid="stForm"] > div{background:transparent!important;border:none!imp
 .lp-lock-overlay-btn{display:inline-flex;align-items:center;gap:8px;background:#111827;color:#FFFFFF!important;font-family:'DM Sans',sans-serif;font-weight:700;font-size:0.95rem;padding:12px 28px;border-radius:9999px;text-decoration:none!important;transition:all 0.2s ease;box-shadow:0 4px 14px rgba(17,24,39,0.25);}
 .lp-lock-overlay-btn:hover{background:#0284C7;transform:translateY(-1px);}
 
+/* CMS Page Layout Styles */
+.lp-cms-wrapper{max-width:1240px;margin:30px auto 60px;padding:0 24px;box-sizing:border-box;}
+.lp-cms-breadcrumb{font-family:'DM Sans',sans-serif;font-size:13px;color:#64748B;margin-bottom:20px;display:flex;align-items:center;gap:8px;}
+.lp-cms-breadcrumb a{color:#0284C7;text-decoration:none;font-weight:600;}
+.lp-cms-breadcrumb a:hover{text-decoration:underline;}
+.lp-cms-hero{background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:24px;padding:40px 36px;margin-bottom:28px;box-shadow:0 2px 12px rgba(0,0,0,0.03);text-align:left;}
+.lp-cms-badge{display:inline-block;background:#E0F2FE;color:#0284C7;font-family:'DM Sans',sans-serif;font-size:11.5px;font-weight:700;padding:5px 14px;border-radius:9999px;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:14px;}
+.lp-cms-title{font-family:'DM Sans',sans-serif;font-size:2.3rem;font-weight:800;color:#0F172A!important;margin:0 0 12px;line-height:1.2;}
+.lp-cms-subtitle{font-family:'DM Sans',sans-serif;font-size:1.05rem;color:#334155!important;max-width:780px;line-height:1.6;margin:0;}
+.lp-cms-stats-grid{display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:16px;margin-top:28px;padding-top:24px;border-top:1px solid #F1F5F9;}
+.lp-cms-stat-box{background:#F8FAFC;border:1px solid #E2E8F0;border-radius:16px;padding:16px 20px;text-align:center;}
+.lp-cms-stat-val{font-family:'DM Sans',sans-serif;font-size:1.6rem;font-weight:800;color:#0F172A!important;line-height:1.1;}
+.lp-cms-stat-lbl{font-family:'DM Sans',sans-serif;font-size:12px;color:#64748B!important;font-weight:600;margin-top:4px;}
+.lp-cms-card{background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:20px;padding:26px 28px;margin-bottom:18px;box-shadow:0 2px 10px rgba(0,0,0,0.02);text-align:left;}
+.lp-cms-card h3{font-family:'DM Sans',sans-serif;font-size:1.25rem;font-weight:700;color:#0F172A!important;margin:0 0 10px;}
+.lp-cms-card div, .lp-cms-card p{font-family:'DM Sans',sans-serif;font-size:14.5px;color:#334155!important;line-height:1.65;margin:0;}
+.lp-cms-cta-banner{background:linear-gradient(135deg, #111827 0%, #1E293B 100%);border-radius:24px;padding:44px 36px;text-align:center;color:#FFFFFF;margin-top:36px;}
+.lp-cms-cta-banner h2{font-family:'DM Sans',sans-serif;font-size:1.8rem;font-weight:800;color:#FFFFFF!important;margin:0 0 10px;}
+.lp-cms-cta-banner p{font-family:'DM Sans',sans-serif;font-size:1rem;color:#94A3B8!important;max-width:600px;margin:0 auto 24px;line-height:1.5;}
+.lp-cms-cta-btn{display:inline-block;background:#00D2B4;color:#0B2320!important;font-family:'DM Sans',sans-serif;font-weight:700;font-size:15px;padding:12px 30px;border-radius:9999px;text-decoration:none!important;box-shadow:0 4px 14px rgba(0,210,180,0.3);transition:all 0.2s ease;}
+.lp-cms-cta-btn:hover{background:#38DEC8;transform:translateY(-2px);}
+
+/* Contact Page Specific */
+.lp-contact-info-card{background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:24px;padding:32px 28px;box-shadow:0 2px 10px rgba(0,0,0,0.03);text-align:left;height:100%;box-sizing:border-box;}
+.lp-contact-item{display:flex;align-items:flex-start;gap:14px;margin-bottom:20px;}
+.lp-contact-icon-badge{width:40px;height:40px;border-radius:12px;background:#F0FDF4;border:1px solid #DCFCE7;color:#059669;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;}
+.lp-contact-label{font-family:'DM Sans',sans-serif;font-size:11.5px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:2px;}
+.lp-contact-val{font-family:'DM Sans',sans-serif;font-size:15px;font-weight:700;color:#111827;}
+.lp-contact-val a{color:#111827;text-decoration:none;transition:color 0.2s;}
+.lp-contact-val a:hover{color:#00D2B4;}
+.lp-contact-form-card{background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:24px;padding:32px 28px;box-shadow:0 2px 10px rgba(0,0,0,0.03);text-align:left;}
+.lp-contact-form-card .stTextInput > div > div,
+.lp-contact-form-card .stTextArea > div > div,
+.lp-contact-form-card .stSelectbox > div > div{background:#FFFFFF!important;border:1px solid #CBD5E1!important;border-radius:12px!important;}
+.lp-contact-form-card button[kind="primary"]{background:#00D2B4!important;color:#0B2320!important;font-weight:700!important;font-size:15px!important;border-radius:9999px!important;height:48px!important;box-shadow:0 4px 14px rgba(0,210,180,0.25)!important;}
+
 /* Animations */
 @keyframes lp-fade-in{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
 .lp-fade{animation:lp-fade-in .6s ease-out both;}
@@ -605,25 +642,25 @@ def render_navbar(active_page="home"):
 
       <!-- Menu links + Get Started button from Figma design -->
       <nav class="lp-nav-menu">
-        <a href="?page=landing" target="_self" class="lp-nav-item">Home</a>
-        <a href="?page=landing#how-it-works" target="_self" class="lp-nav-item">How it works</a>
-        <a href="?page=landing#faq" target="_self" class="lp-nav-item">FAQ</a>
-        <a href="#" class="lp-nav-item">700+ Testimonials</a>
-        <a href="#" class="lp-nav-item">1-Click Hire</a>
-        <a href="#" class="lp-nav-item">200+ Case Studies</a>
-        <a href="#" class="lp-nav-item">Contact Us</a>
+        <a href="?page=landing" target="_self" class="lp-nav-item {'active' if active_page in ('home', 'landing') else ''}">Home</a>
+        <a href="?page=how-it-works" target="_self" class="lp-nav-item {'active' if active_page=='how-it-works' else ''}">How it works</a>
+        <a href="?page=faq" target="_self" class="lp-nav-item {'active' if active_page=='faq' else ''}">FAQ</a>
+        <a href="?page=testimonials" target="_self" class="lp-nav-item {'active' if active_page=='testimonials' else ''}">700+ Testimonials</a>
+        <a href="?page=one-click-hire" target="_self" class="lp-nav-item {'active' if active_page=='one-click-hire' else ''}">1-Click Hire</a>
+        <a href="?page=case-studies" target="_self" class="lp-nav-item {'active' if active_page=='case-studies' else ''}">200+ Case Studies</a>
+        <a href="?page=contact" target="_self" class="lp-nav-item {'active' if active_page=='contact' else ''}">Contact Us</a>
         {auth_btn}
       </nav>
 
       <!-- Right area buttons from Figma: Call Us, Email Us -->
       <div class="lp-nav-right">
-        <a href="tel:+18776978006" class="lp-nav-btn">
+        <a href="tel:+18776978006" class="lp-nav-btn" title="Toll-Free Call: +1 (877) 697-8006">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
           </svg>
           <span>Call Us</span>
         </a>
-        <a href="mailto:sales@virtualemployee.com" class="lp-nav-btn">
+        <a href="mailto:sales@virtualemployee.com" class="lp-nav-btn" title="Email: sales@virtualemployee.com">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect width="20" height="16" x="2" y="4" rx="2"></rect>
             <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
@@ -641,53 +678,53 @@ def render_footer():
       <div class="lp-footer-grid">
         <div class="lp-footer-col">
           <h4>Company</h4>
-          <a href="#">About Us</a>
-          <a href="#">Outsource to India</a>
-          <a href="#">Offshore Staffing</a>
-          <a href="#">Awards and Recognition</a>
-          <a href="#">Your Cloud Company</a>
-          <a href="#">Infrastructure</a>
-          <a href="#">Contact Us</a>
-          <a href="#">Sitemap</a>
+          <a href="?page=about-us" target="_self">About Us</a>
+          <a href="?page=outsource-to-india" target="_self">Outsource to India</a>
+          <a href="?page=offshore-staffing" target="_self">Offshore Staffing</a>
+          <a href="?page=awards-recognition" target="_self">Awards and Recognition</a>
+          <a href="?page=your-cloud-company" target="_self">Your Cloud Company</a>
+          <a href="?page=infrastructure" target="_self">Infrastructure</a>
+          <a href="?page=contact" target="_self">Contact Us</a>
+          <a href="?page=sitemap" target="_self">Sitemap</a>
         </div>
         <div class="lp-footer-col">
           <h4>Why VE</h4>
-          <a href="#">Why Virtual Employee</a>
-          <a href="#">How Does VE Work</a>
-          <a href="#">Your Offshore Office in India</a>
-          <a href="#">Working Remotely</a>
-          <a href="#">VE Advantage</a>
-          <a href="#">Data Security at VE</a>
-          <a href="#">More About Cost</a>
-          <a href="#">Freelancers Vs Virtual Employees</a>
-          <a href="#">Outsourcing Pain Points</a>
+          <a href="?page=why-virtual-employee" target="_self">Why Virtual Employee</a>
+          <a href="?page=how-ve-works" target="_self">How Does VE Work</a>
+          <a href="?page=offshore-office-india" target="_self">Your Offshore Office in India</a>
+          <a href="?page=working-remotely" target="_self">Working Remotely</a>
+          <a href="?page=ve-advantage" target="_self">VE Advantage</a>
+          <a href="?page=data-security" target="_self">Data Security at VE</a>
+          <a href="?page=cost-pricing" target="_self">More About Cost</a>
+          <a href="?page=freelancers-vs-ve" target="_self">Freelancers Vs Virtual Employees</a>
+          <a href="?page=outsourcing-pain-points" target="_self">Outsourcing Pain Points</a>
         </div>
         <div class="lp-footer-col">
           <h4>Resources</h4>
-          <a href="#">Case Studies</a>
-          <a href="#">Domain FAQs</a>
-          <a href="#">Articles</a>
-          <a href="#">Blogs</a>
-          <a href="#">Videos</a>
-          <a href="#">VE FAQs</a>
-          <a href="#">Guides</a>
-          <a href="#">eBooks</a>
+          <a href="?page=case-studies" target="_self">Case Studies</a>
+          <a href="?page=domain-faqs" target="_self">Domain FAQs</a>
+          <a href="?page=articles" target="_self">Articles</a>
+          <a href="?page=blogs" target="_self">Blogs</a>
+          <a href="?page=videos" target="_self">Videos</a>
+          <a href="?page=faq" target="_self">VE FAQs</a>
+          <a href="?page=guides" target="_self">Guides</a>
+          <a href="?page=ebooks" target="_self">eBooks</a>
         </div>
         <div class="lp-footer-col">
           <h4>Policy</h4>
-          <a href="#">Refund Policy</a>
-          <a href="#">Privacy Policy</a>
-          <a href="#">Cookie Policy</a>
-          <a href="#">User Agreement</a>
+          <a href="?page=refund-policy" target="_self">Refund Policy</a>
+          <a href="?page=privacy-policy" target="_self">Privacy Policy</a>
+          <a href="?page=cookie-policy" target="_self">Cookie Policy</a>
+          <a href="?page=user-agreement" target="_self">User Agreement</a>
         </div>
         <div class="lp-footer-col">
           <h4>Discover us on social</h4>
           <div class="lp-footer-social">
-            <a href="#" title="X">𝕏</a>
-            <a href="#" title="Facebook">f</a>
-            <a href="#" title="LinkedIn">in</a>
-            <a href="#" title="YouTube">▶</a>
-            <a href="#" title="Pinterest">P</a>
+            <a href="https://twitter.com/VirtualEmployee" target="_blank" title="X">𝕏</a>
+            <a href="https://facebook.com/VirtualEmployee" target="_blank" title="Facebook">f</a>
+            <a href="https://linkedin.com/company/virtual-employee-pvt-ltd" target="_blank" title="LinkedIn">in</a>
+            <a href="https://youtube.com/user/virtualemployeepvtltd" target="_blank" title="YouTube">▶</a>
+            <a href="https://pinterest.com/virtualemployee" target="_blank" title="Pinterest">P</a>
           </div>
           <div class="lp-footer-badges">
             <div class="lp-badges-row">
@@ -1987,6 +2024,185 @@ def render_full_report(data):
         return
     render_full_dashboard_report(data, domain)
 
+
+def render_contact_page():
+    """Render dedicated Contact Us page with direct call/email links, global offices, and interactive inquiry form."""
+    st.markdown(render_navbar("contact"), unsafe_allow_html=True)
+    
+    st.markdown('''<div class="lp-cms-wrapper lp-fade">
+<div class="lp-cms-breadcrumb">
+<a href="?page=landing">Home</a> <span>/</span> <span>Contact Us</span>
+</div>
+<div class="lp-cms-hero" style="padding:36px 32px 28px;margin-bottom:24px;">
+<span class="lp-cms-badge">Direct Communication</span>
+<h1 class="lp-cms-title">Get in Touch with Our Global Advisors</h1>
+<p class="lp-cms-subtitle">Have questions about running AI SEO audits, custom software engineering, or assembling a dedicated remote offshore team? We are here to help 24x7.</p>
+</div>
+</div>''', unsafe_allow_html=True)
+
+    st.markdown('<div class="lp-cms-wrapper" style="margin-top:0;padding-top:0;">', unsafe_allow_html=True)
+    c_left, c_right = st.columns([1, 1.25], gap="large")
+
+    with c_left:
+        st.markdown('''<div class="lp-contact-info-card">
+<h3 style="font-family:'DM Sans',sans-serif;font-size:1.35rem;font-weight:800;color:#111827;margin:0 0 20px;">Contact Information</h3>
+
+<div class="lp-contact-item">
+<div class="lp-contact-icon-badge">📞</div>
+<div>
+<div class="lp-contact-label">Toll-Free (US &amp; Canada)</div>
+<div class="lp-contact-val"><a href="tel:+18776978006">+1 (877) 697-8006</a></div>
+</div>
+</div>
+
+<div class="lp-contact-item">
+<div class="lp-contact-icon-badge">🇬🇧</div>
+<div>
+<div class="lp-contact-label">UK Direct Line</div>
+<div class="lp-contact-val"><a href="tel:+442034785948">+44 20 3478 5948</a></div>
+</div>
+</div>
+
+<div class="lp-contact-item">
+<div class="lp-contact-icon-badge">✉️</div>
+<div>
+<div class="lp-contact-label">Sales Inquiries</div>
+<div class="lp-contact-val"><a href="mailto:sales@virtualemployee.com">sales@virtualemployee.com</a></div>
+</div>
+</div>
+
+<div class="lp-contact-item">
+<div class="lp-contact-icon-badge">🛠️</div>
+<div>
+<div class="lp-contact-label">Client Support</div>
+<div class="lp-contact-val"><a href="mailto:support@virtualemployee.com">support@virtualemployee.com</a></div>
+</div>
+</div>
+
+<hr style="margin:20px 0;border:none;border-top:1px solid #F1F5F9;">
+
+<h4 style="font-family:'DM Sans',sans-serif;font-size:1.05rem;font-weight:700;color:#111827;margin:0 0 12px;">Global Office Locations</h4>
+
+<div style="font-family:'DM Sans',sans-serif;font-size:13.5px;color:#475569;line-height:1.5;margin-bottom:12px;">
+<strong style="color:#111827;">🇺🇸 United States HQ:</strong><br>
+1209 Orange Street, Wilmington, DE 19801, USA
+</div>
+<div style="font-family:'DM Sans',sans-serif;font-size:13.5px;color:#475569;line-height:1.5;margin-bottom:12px;">
+<strong style="color:#111827;">🇬🇧 United Kingdom:</strong><br>
+27 Old Gloucester Street, London, WC1N 3AX, UK
+</div>
+<div style="font-family:'DM Sans',sans-serif;font-size:13.5px;color:#475569;line-height:1.5;">
+<strong style="color:#111827;">🇮🇳 India SEZ Campus (Operations HQ):</strong><br>
+Special Economic Zone, Tower 3, Noida Sector 144, NCR, India
+</div>
+
+<div style="margin-top:20px;background:#F0FDF4;border:1px solid #DCFCE7;border-radius:12px;padding:12px 14px;color:#059669;font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:8px;">
+<span>⚡ Guaranteed 2-Hour Response Time During Business Days</span>
+</div>
+</div>''', unsafe_allow_html=True)
+
+    with c_right:
+        st.markdown('''<div class="lp-contact-form-card">
+<h3 style="font-family:'DM Sans',sans-serif;font-size:1.35rem;font-weight:800;color:#111827;margin:0 0 8px;">Send Us a Message</h3>
+<p style="font-family:'DM Sans',sans-serif;font-size:13.5px;color:#64748B;margin:0 0 16px;">Fill out the details below and an industry specialist will contact you shortly.</p>''', unsafe_allow_html=True)
+
+        with st.form("ve_contact_form", clear_on_submit=False):
+            c_n, c_em = st.columns(2)
+            with c_n:
+                cnt_name = st.text_input("Full Name", placeholder="Your Full Name", key="cnt_name")
+            with c_em:
+                cnt_email = st.text_input("Business Email", placeholder="your.name@company.com", key="cnt_email")
+
+            c_ph, c_co = st.columns(2)
+            with c_ph:
+                cnt_phone = st.text_input("Phone Number", placeholder="+1 (555) 000-0000", key="cnt_phone")
+            with c_co:
+                cnt_company = st.text_input("Company / Website", placeholder="Your Company or URL", key="cnt_company")
+
+            cnt_service = st.selectbox(
+                "Primary Service or Talent Required",
+                [
+                    "AI SEO & Generative Search Optimization (GEO)",
+                    "Dedicated Software / Web Developer (React, Node, Python, etc.)",
+                    "Digital Marketing & PPC Campaign Management",
+                    "Full Offshore Development Team (5+ Dedicated Staff)",
+                    "Mobile App Engineering (iOS / Android / Flutter)",
+                    "Custom Cloud & AI Solutions",
+                    "Other General Inquiry"
+                ],
+                key="cnt_service"
+            )
+
+            cnt_msg = st.text_area("Project Scope & Requirements", placeholder="Tell us about your project requirements, target timeline, or hiring needs...", height=110, key="cnt_msg")
+
+            cnt_submitted = st.form_submit_button("Send Inquiry  →", use_container_width=True, type="primary")
+
+        if cnt_submitted:
+            if not cnt_name or not cnt_email:
+                st.error("Please provide both your name and business email address.")
+            else:
+                st.success(f"🎉 Thank you, {cnt_name}! Your inquiry has been received. Our senior advisor will reach out to **{cnt_email}** within 2 hours.")
+
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown('</div>', unsafe_allow_html=True)
+    st.markdown(render_footer(), unsafe_allow_html=True)
+
+
+def render_cms_page(slug):
+    """Render structured CMS content page with matching header and footer."""
+    data = CMS_PAGES_DATA.get(slug)
+    if not data:
+        render_landing_page()
+        return
+
+    st.markdown(render_navbar(slug), unsafe_allow_html=True)
+
+    stats_html = ""
+    if data.get("stats"):
+        boxes = "".join([
+            f'<div class="lp-cms-stat-box"><div class="lp-cms-stat-val">{val}</div><div class="lp-cms-stat-lbl">{lbl}</div></div>'
+            for val, lbl in data["stats"]
+        ])
+        stats_html = f'<div class="lp-cms-stats-grid">{boxes}</div>'
+
+    sections_html = ""
+    for sec in data.get("sections", []):
+        sections_html += (
+            f'<div class="lp-cms-card">'
+            f'<h3>{sec["title"]}</h3>'
+            f'<div>{sec["content"]}</div>'
+            f'</div>'
+        )
+
+    cta_txt = data.get("cta_text", "Ready to scale your business with Virtual Employee?")
+    cta_b = data.get("cta_btn", "Get in Touch Today →")
+
+    full_cms_html = (
+        f'<div class="lp-cms-wrapper lp-fade">'
+        f'<div class="lp-cms-breadcrumb">'
+        f'<a href="?page=landing">Home</a> <span>/</span> <span>{data["title"]}</span>'
+        f'</div>'
+        f'<div class="lp-cms-hero">'
+        f'<span class="lp-cms-badge">{data["badge"]}</span>'
+        f'<h1 class="lp-cms-title">{data["title"]}</h1>'
+        f'<p class="lp-cms-subtitle">{data["subtitle"]}</p>'
+        f'{stats_html}'
+        f'</div>'
+        f'<div class="lp-cms-content-grid">'
+        f'{sections_html}'
+        f'</div>'
+        f'<div class="lp-cms-cta-banner">'
+        f'<h2>{cta_txt}</h2>'
+        f'<p>Connect with our expert team to audit your search presence or hire dedicated offshore talent.</p>'
+        f'<a href="?page=contact" class="lp-cms-cta-btn">{cta_b}</a>'
+        f'</div>'
+        f'</div>'
+    )
+    st.markdown(full_cms_html, unsafe_allow_html=True)
+    st.markdown(render_footer(), unsafe_allow_html=True)
+
+
 # ── Session state & Routing ───────────────────────────────────────────────────
 if "page" in st.query_params:
     st.session_state.page = st.query_params["page"]
@@ -2014,13 +2230,14 @@ if not st.session_state.user:
             recovered_user = get_user_by_email(sess_data["email"])
             if recovered_user:
                 st.session_state.user = recovered_user
-                st.session_state.page = "dashboard"
+                if "page" not in st.query_params:
+                    st.session_state.page = "dashboard"
         else:
             if "session" in st.query_params:
                 del st.query_params["session"]
 
-# If authenticated user arrives on auth/landing page with session, ensure they see dashboard
-if st.session_state.user and st.session_state.page in ("auth", "landing") and "page" in st.query_params and st.query_params.get("page") == "auth":
+# If authenticated user arrives on auth page with session, send to dashboard
+if st.session_state.user and st.session_state.page == "auth":
     st.session_state.page = "dashboard"
 
 # 1. If explicit auth page requested or user clicks login/register
@@ -2028,13 +2245,23 @@ if st.session_state.page == "auth" and not st.session_state.user:
     render_auth_page()
     st.stop()
 
-# 2. If public preview report was generated and user is not logged in
+# 2. If contact page requested
+if st.session_state.page == "contact":
+    render_contact_page()
+    st.stop()
+
+# 3. If CMS page requested
+if st.session_state.page in CMS_PAGES_DATA:
+    render_cms_page(st.session_state.page)
+    st.stop()
+
+# 4. If public preview report was generated and user is not logged in
 if st.session_state.page == "gated_report" and st.session_state.public_report and not st.session_state.user:
     render_public_preview_report(st.session_state.public_report)
     st.stop()
 
-# 3. If unauthenticated visitor on landing page
-if not st.session_state.user:
+# 5. If unauthenticated visitor on landing page or explicit home/landing
+if not st.session_state.user or st.session_state.page in ("landing", "home"):
     render_landing_page()
     st.stop()
 
