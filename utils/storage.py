@@ -33,6 +33,14 @@ def _init_db():
         role TEXT DEFAULT 'user',
         created_at TEXT DEFAULT (datetime('now','localtime'))
     )""")
+
+    conn.execute("""CREATE TABLE IF NOT EXISTS chat_leads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        contact_address TEXT,
+        created_at TEXT DEFAULT (datetime('now','localtime'))
+    )""")
     conn.commit()
 
 def seed_admin():
@@ -363,3 +371,31 @@ def delete_user(email):
         conn.commit()
         return True
     except: return False
+
+# --- Chat Leads Management ---
+
+def save_chat_lead(name: str, email: str, contact_address: str = ""):
+    """Save user contact details captured via AI chat support widget into SQLite DB."""
+    try:
+        conn = _get_conn()
+        cur = conn.execute(
+            "INSERT INTO chat_leads (name, email, contact_address) VALUES (?, ?, ?)",
+            (name.strip(), email.strip(), contact_address.strip())
+        )
+        conn.commit()
+        return cur.lastrowid
+    except Exception as e:
+        print(f"[storage] save_chat_lead failed: {e}")
+        return None
+
+def get_chat_leads(limit: int = 100):
+    """Retrieve captured chat leads."""
+    try:
+        rows = _get_conn().execute(
+            "SELECT id, name, email, contact_address, created_at FROM chat_leads ORDER BY created_at DESC LIMIT ?",
+            (limit,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as e:
+        print(f"[storage] get_chat_leads failed: {e}")
+        return []

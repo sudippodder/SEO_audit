@@ -42,11 +42,12 @@ if sys.platform == "win32":
 
 from core import run_audit
 from utils.storage import save_audit, get_recent_audits, get_audit_by_id, get_stats, export_csv, _report_to_dict
-from utils.storage import create_user, get_user_by_email, update_user_password, get_all_users, update_user_role, delete_user
+from utils.storage import create_user, get_user_by_email, update_user_password, get_all_users, update_user_role, delete_user, get_chat_leads
 from utils.auth import hash_password, verify_password, generate_temp_password, send_forgot_password_email
 from utils.pdf_export import generate_pdf
 from itsdangerous import URLSafeTimedSerializer
 from cms_pages import CMS_PAGES_DATA
+from core.ai_support import render_ai_support_widget, init_ai_support_state
 
 AUTH_SECRET_KEY = os.environ.get("AUTH_SECRET_KEY", "seo_audit_secure_session_secret_2026")
 _serializer = URLSafeTimedSerializer(AUTH_SECRET_KEY)
@@ -2243,26 +2244,31 @@ if st.session_state.user and st.session_state.page == "auth":
 # 1. If explicit auth page requested or user clicks login/register
 if st.session_state.page == "auth" and not st.session_state.user:
     render_auth_page()
+    render_ai_support_widget()
     st.stop()
 
 # 2. If contact page requested
 if st.session_state.page == "contact":
     render_contact_page()
+    render_ai_support_widget()
     st.stop()
 
 # 3. If CMS page requested
 if st.session_state.page in CMS_PAGES_DATA:
     render_cms_page(st.session_state.page)
+    render_ai_support_widget()
     st.stop()
 
 # 4. If public preview report was generated and user is not logged in
 if st.session_state.page == "gated_report" and st.session_state.public_report and not st.session_state.user:
     render_public_preview_report(st.session_state.public_report)
+    render_ai_support_widget()
     st.stop()
 
 # 5. If unauthenticated visitor on landing page or explicit home/landing
 if not st.session_state.user or st.session_state.page in ("landing", "home"):
     render_landing_page()
+    render_ai_support_widget()
     st.stop()
 
 # ── LOGGED-IN FULL-WIDTH HEADER ──────────────────────────────────────────────
@@ -2410,6 +2416,20 @@ with col_right:
                         st.rerun()
                 st.markdown("---")
 
+        st.markdown('<div class="hero-badge" style="margin-top:24px;">Lead Capture</div>', unsafe_allow_html=True)
+        st.markdown('<h2 style="font-size:1.6rem;color:#0F172A;margin-bottom:12px;">💬 AI Chat <em>Leads</em></h2>', unsafe_allow_html=True)
+        chat_leads = get_chat_leads(limit=100)
+        if chat_leads:
+            for lead in chat_leads:
+                l1, l2, l3, l4 = st.columns([2, 2.5, 2.5, 1.5])
+                l1.write(f"👤 **{lead.get('name','—')}**")
+                l2.write(f"📧 {lead.get('email','—')}")
+                l3.write(f"📍 {lead.get('contact_address') or '—'}")
+                l4.write(f"🕒 {lead.get('created_at','')[:10]}")
+                st.markdown("<hr style='margin:4px 0;border:none;border-top:1px solid #F1F5F9;'>", unsafe_allow_html=True)
+        else:
+            st.info("No chat leads captured yet.")
+
     # ── SAVED AUDIT VIEW ──────────────────────────────────────────────────────
     elif st.session_state.view_saved:
         data = get_audit_by_id(st.session_state.view_saved)
@@ -2545,6 +2565,9 @@ with col_right:
                 st.rerun()
 
 st.markdown('</div>', unsafe_allow_html=True)
+
+# ── LOGGED-IN AI SUPPORT ASSISTANT ───────────────────────────────────────────
+render_ai_support_widget()
 
 # ── LOGGED-IN FULL-WIDTH FOOTER ──────────────────────────────────────────────
 st.markdown(render_footer(), unsafe_allow_html=True)
