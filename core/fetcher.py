@@ -171,17 +171,22 @@ def _diagnose_http_error(resp: requests.Response, requested_url: str) -> tuple:
     elif code in (401, 403, 429, 503):
         is_bot_protection = True
 
+    title_note_429 = f' and returned the challenge page "{page_title}"' if page_title else ""
+    title_note_403 = f' (Page title: "{page_title}")' if page_title else ""
+    waf_note = f" by {waf_provider}" if waf_provider else ""
+    retry_note = f" Server requested waiting {retry_after}s before retrying." if retry_after else ""
+
     if code == 429:
         if waf_provider:
             actual_reason = (
                 f"The target site is protected by {waf_provider} (Server: {server or 'Edge Proxy'}), "
                 f"which intercepted the automated audit request with HTTP 429 (Too Many Requests)"
-                f"{f' and returned the challenge page \"{page_title}\"' if page_title else ''}."
+                f"{title_note_429}."
             )
         else:
             actual_reason = (
-                f"The server rate-limited automated requests with HTTP 429 (Too Many Requests)."
-                f"{f' Server requested waiting {retry_after}s before retrying.' if retry_after else ''}"
+                "The server rate-limited automated requests with HTTP 429 (Too Many Requests)."
+                f"{retry_note}"
             )
         geo_impact = (
             "Search engines and AI crawlers (GPTBot, ClaudeBot, PerplexityBot) that receive HTTP 429 or security "
@@ -196,8 +201,8 @@ def _diagnose_http_error(resp: requests.Response, requested_url: str) -> tuple:
     elif code in (401, 403):
         actual_reason = (
             f"Access to {resp.url} was denied with HTTP {code} ({reason_phrase or 'Forbidden'})"
-            f"{f' by {waf_provider}' if waf_provider else ''}"
-            f"{f' (Page title: \"{page_title}\")' if page_title else ''}."
+            f"{waf_note}"
+            f"{title_note_403}."
         )
         geo_impact = (
             "WAF or authentication rules returning 401/403 block AI crawlers from indexing your brand, services, and schema."
