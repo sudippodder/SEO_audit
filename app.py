@@ -1,4 +1,4 @@
-import os, time, json, validators, sys, asyncio
+import os, time, json, validators, sys, asyncio, html as _html
 import streamlit as st
 from dotenv import load_dotenv
 from urllib.parse import urlparse
@@ -440,12 +440,27 @@ div[data-testid="stForm"] > div{background:transparent!important;border:none!imp
 .lp-prog-step-item{display:flex;align-items:center;gap:14px;font-family:'DM Sans',sans-serif;font-size:14px;color:#64748B;transition:color 0.2s ease;}
 .lp-prog-step-item.done{color:#111827;font-weight:600;}
 .lp-prog-step-item.active{color:#111827;font-weight:700;}
-.lp-step-chk{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;}
+.lp-step-chk{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;}
 .lp-step-chk.done{background:#111827;color:#FFFFFF;}
-.lp-step-chk.active{background:#F1F5F9;border:1.5px solid #CBD5E1;color:#111827;}
+.lp-step-chk.active{background:#E6FFFA;border:1.5px solid #00C2CB;color:#0284C7;position:relative;}
 .lp-step-chk.idle{background:#FFFFFF;border:1.5px solid #E2E8F0;color:#94A3B8;}
+@keyframes lpSpin{to{transform:rotate(360deg);}}
+.lp-step-spin{width:12px;height:12px;border:2px solid #BAE6FD;border-top-color:#00C2CB;border-radius:50%;animation:lpSpin 0.8s linear infinite;}
 .lp-prog-step-txt{flex:1;}
+.lp-prog-step-sub{font-size:12px;font-weight:500;color:#0284C7;margin-top:2px;word-break:break-word;}
 .lp-step-chev{color:#94A3B8;font-size:12px;}
+.lp-prog-live-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:10px 14px;margin-bottom:16px;text-align:left;}
+.lp-prog-live-msg{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;color:#0F172A;display:flex;align-items:center;gap:8px;min-width:0;word-break:break-word;}
+.lp-prog-live-dot{width:8px;height:8px;border-radius:50%;background:#00C2CB;flex-shrink:0;box-shadow:0 0 0 3px rgba(0,194,203,0.2);}
+.lp-prog-elapsed{font-family:'DM Sans',sans-serif;font-size:11.5px;font-weight:700;color:#64748B;white-space:nowrap;flex-shrink:0;}
+.lp-prog-log-wrap{margin-top:18px;border-top:1px solid #F1F5F9;padding-top:14px;text-align:left;}
+.lp-prog-log-hdr{display:flex;align-items:center;justify-content:space-between;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;color:#64748B;letter-spacing:0.05em;text-transform:uppercase;margin-bottom:8px;}
+.lp-prog-log-box{background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:8px 12px;max-height:175px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;}
+.lp-prog-log-row{display:flex;align-items:flex-start;gap:8px;font-family:'DM Sans',sans-serif;font-size:12px;line-height:1.4;color:#475569;}
+.lp-prog-log-row.latest{color:#0F172A;font-weight:600;}
+.lp-prog-log-time{font-family:monospace;font-size:11px;color:#94A3B8;flex-shrink:0;margin-top:1px;}
+.lp-prog-log-badge{font-size:10.5px;font-weight:700;color:#0284C7;background:#E0F2FE;padding:1px 6px;border-radius:9999px;flex-shrink:0;}
+.lp-prog-log-text{flex:1;word-break:break-word;}
 
 /* Dashboard 2-column Layout & Left Side Panel (Solid White Background) */
 [data-testid="stHorizontalBlock"]:has(.lp-user-box) > [data-testid="column"]:first-child,
@@ -747,37 +762,65 @@ def render_footer():
     '''
 
 # ── Progressing Area Card (Image 1) ──────────────────────────────────────────
-def render_audit_progress_card(pct, status_msg, domain):
-    """Render the exact white progressing card matching Image 1 during live audit."""
+def render_audit_progress_card(pct, status_msg, domain, activity_log=None, elapsed_s=0.0):
+    """Render the white progressing card with live status banner and detailed activity log."""
     pct_val = max(5, min(100, int(pct)))
-    
+    safe_status = _html.escape(str(status_msg or "Working..."))
+
     s1_done = pct_val >= 20
     s2_done = pct_val >= 45
     s3_done = pct_val >= 70
     s4_done = pct_val >= 90
     s5_done = pct_val >= 100
 
-    def _step(done, active, icon, label, has_chev=False):
+    def _step(done, active, icon, label, sub_msg="", has_chev=False):
         if done:
             ico = '<div class="lp-step-chk done"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>'
             cls = "done"
         elif active:
-            ico = f'<div class="lp-step-chk active">{icon}</div>'
+            ico = '<div class="lp-step-chk active"><div class="lp-step-spin"></div></div>'
             cls = "active"
         else:
             ico = f'<div class="lp-step-chk idle">{icon}</div>'
             cls = "idle"
-        
+
+        sub_html = f'<div class="lp-prog-step-sub">{sub_msg}</div>' if (active and sub_msg) else ''
         chev = '<div class="lp-step-chev"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg></div>' if has_chev else ''
-        return f'<div class="lp-prog-step-item {cls}">{ico}<span class="lp-prog-step-txt">{label}</span>{chev}</div>'
+        return f'<div class="lp-prog-step-item {cls}">{ico}<div class="lp-prog-step-txt"><div>{label}</div>{sub_html}</div>{chev}</div>'
 
-    step1 = _step(s1_done, pct_val < 20, "⚙️", "Preparing analysis...")
-    step2 = _step(s2_done, 20 <= pct_val < 45, '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1 4-10z"/></svg>', "Crawling website...", True)
-    step3 = _step(s3_done, 45 <= pct_val < 70, '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>', "Processing data...", True)
-    step4 = _step(s4_done, 70 <= pct_val < 90, '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>', "Analyzing report...")
-    step5 = _step(s5_done, pct_val >= 90, '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>', "Finalizing report...")
+    step1 = _step(s1_done, pct_val < 20, "⚙️", "Preparing analysis...", safe_status)
+    step2 = _step(s2_done, 20 <= pct_val < 45, '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1 4-10z"/></svg>', "Crawling website...", safe_status, True)
+    step3 = _step(s3_done, 45 <= pct_val < 70, '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>', "Processing data...", safe_status, True)
+    step4 = _step(s4_done, 70 <= pct_val < 90, '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>', "Analyzing report...", safe_status)
+    step5 = _step(s5_done, 90 <= pct_val < 100, '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>', "Finalizing report...", safe_status)
 
-    clean_dom = domain.replace("https://", "").replace("http://", "").rstrip("/")
+    clean_dom = _html.escape(domain.replace("https://", "").replace("http://", "").rstrip("/"))
+    elapsed_txt = f"{elapsed_s:.1f}s elapsed" if elapsed_s else "Starting..."
+
+    log_items = activity_log or []
+    log_rows_html = ""
+    if log_items:
+        # Show newest entries first so latest activity is always visible without scrolling
+        reversed_items = list(reversed(log_items[-30:]))
+        rows = []
+        for idx, entry in enumerate(reversed_items):
+            t_str = _html.escape(str(entry.get("time", "00:00")))
+            p_str = int(entry.get("pct", pct_val))
+            m_str = _html.escape(str(entry.get("msg", "")))
+            latest_cls = " latest" if idx == 0 else ""
+            rows.append(
+                f'<div class="lp-prog-log-row{latest_cls}">'
+                f'<span class="lp-prog-log-time">{t_str}</span>'
+                f'<span class="lp-prog-log-badge">{p_str}%</span>'
+                f'<span class="lp-prog-log-text">{m_str}</span>'
+                f'</div>'
+            )
+        log_rows_html = (
+            f'<div class="lp-prog-log-wrap">'
+            f'<div class="lp-prog-log-hdr"><span>Live Activity Log</span><span>{len(log_items)} step(s)</span></div>'
+            f'<div class="lp-prog-log-box">{"".join(rows)}</div>'
+            f'</div>'
+        )
 
     return f'''<div class="lp-prog-card lp-fade">
 <div class="lp-prog-top">
@@ -800,6 +843,11 @@ def render_audit_progress_card(pct, status_msg, domain):
 <div class="lp-prog-fill" style="width:{pct_val}%;"></div>
 </div>
 
+<div class="lp-prog-live-banner">
+<div class="lp-prog-live-msg"><span class="lp-prog-live-dot"></span><span>{safe_status}</span></div>
+<div class="lp-prog-elapsed">{elapsed_txt}</div>
+</div>
+
 <div class="lp-prog-steps-list">
 {step1}
 {step2}
@@ -807,7 +855,91 @@ def render_audit_progress_card(pct, status_msg, domain):
 {step4}
 {step5}
 </div>
+{log_rows_html}
 </div>'''
+
+
+def render_audit_error_card(error_msg: str, error_details: dict = None, url: str = "", fetch_time_ms: int = 0):
+    """Render a detailed diagnostic card explaining why an audit failed and how to resolve it."""
+    details = error_details or {}
+    safe_err = _html.escape(str(error_msg or "Unknown audit error"))
+    safe_url = _html.escape(str(details.get("requested_url") or url or "—"))
+    safe_final = _html.escape(str(details.get("final_url") or url or "—"))
+    status_code = details.get("status_code")
+    reason_phrase = details.get("reason_phrase", "")
+    status_txt = f"HTTP {status_code}" + (f" ({reason_phrase})" if reason_phrase else "") if status_code else "Connection / Timeout"
+    server_txt = _html.escape(str(details.get("server") or "Unknown"))
+    waf_txt = _html.escape(str(details.get("waf_provider") or "None detected"))
+    title_txt = _html.escape(str(details.get("page_title") or "—"))
+    retry_txt = _html.escape(str(details.get("retry_after") or "Not specified"))
+    actual_reason = _html.escape(str(details.get("actual_reason") or error_msg or "The target site could not be fetched."))
+    geo_impact = _html.escape(str(details.get("geo_impact") or "Search and AI crawlers cannot index this URL when automated requests are blocked or fail."))
+    how_to_fix = _html.escape(str(details.get("how_to_fix") or "Verify the URL is publicly accessible and does not block automated HTTP clients.")).replace("\n", "<br>")
+    snippet = _html.escape(str(details.get("snippet") or ""))
+
+    snippet_html = ""
+    if snippet:
+        snippet_html = (
+            f'<div style="margin-top:12px;">'
+            f'<div style="font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;">Server Response Preview</div>'
+            f'<div style="background:#0F172A;color:#E2E8F0;font-family:monospace;font-size:11.5px;padding:10px 12px;border-radius:10px;overflow-x:auto;word-break:break-word;">{snippet}</div>'
+            f'</div>'
+        )
+
+    st.markdown(f'''<div class="lp-fade" style="background:#FFFFFF;border:1.5px solid #FECACA;border-radius:20px;padding:24px 28px;max-width:900px;margin:16px auto 20px;box-shadow:0 4px 20px rgba(220,38,38,0.06);text-align:left;font-family:'DM Sans',sans-serif;">
+  <div style="display:flex;align-items:flex-start;gap:14px;margin-bottom:16px;">
+    <div style="width:42px;height:42px;border-radius:12px;background:#FEF2F2;border:1px solid #FECACA;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">⛔</div>
+    <div>
+      <div style="font-size:11px;font-weight:800;color:#DC2626;letter-spacing:0.06em;text-transform:uppercase;">Audit Blocked / Fetch Failed</div>
+      <div style="font-size:18px;font-weight:800;color:#111827;margin-top:2px;">{safe_err}</div>
+      <div style="font-size:13px;color:#64748B;margin-top:2px;">Target: <code>{safe_url}</code></div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;margin-bottom:16px;">
+    <div><div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">HTTP Status</div><div style="font-size:13px;font-weight:700;color:#B91C1C;margin-top:2px;">{_html.escape(status_txt)}</div></div>
+    <div><div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Server / CDN</div><div style="font-size:13px;font-weight:700;color:#0F172A;margin-top:2px;">{server_txt}</div></div>
+    <div><div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Protection / Gate</div><div style="font-size:13px;font-weight:700;color:#0F172A;margin-top:2px;">{waf_txt}</div></div>
+    <div><div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Response Title</div><div style="font-size:13px;font-weight:700;color:#0F172A;margin-top:2px;">{title_txt}</div></div>
+    <div><div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Final URL</div><div style="font-size:12px;font-weight:600;color:#334155;margin-top:2px;word-break:break-all;">{safe_final}</div></div>
+    <div><div style="font-size:10.5px;font-weight:700;color:#64748B;text-transform:uppercase;">Retry-After</div><div style="font-size:13px;font-weight:600;color:#334155;margin-top:2px;">{retry_txt}</div></div>
+  </div>
+
+  <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:12px 14px;margin-bottom:12px;">
+    <div style="font-size:12px;font-weight:800;color:#92400E;margin-bottom:4px;">🔍 Actual Reason</div>
+    <div style="font-size:13.5px;color:#78350F;line-height:1.5;">{actual_reason}</div>
+  </div>
+
+  <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;margin-bottom:12px;">
+    <div style="font-size:12px;font-weight:800;color:#991B1B;margin-bottom:4px;">💥 SEO &amp; GEO Impact</div>
+    <div style="font-size:13.5px;color:#7F1D1D;line-height:1.5;">{geo_impact}</div>
+  </div>
+
+  <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:12px 14px;">
+    <div style="font-size:12px;font-weight:800;color:#065F46;margin-bottom:4px;">🛠️ How to Fix / Next Steps</div>
+    <div style="font-size:13.5px;color:#064E3B;line-height:1.55;">{how_to_fix}</div>
+  </div>
+  {snippet_html}
+</div>''', unsafe_allow_html=True)
+
+
+def _make_progress_callback(slot, domain: str):
+    """Create a live progress callback that records timestamped activities and updates the card."""
+    start_ts = time.time()
+    activity_log = []
+
+    def _callback(pct: int, msg: str):
+        elapsed = time.time() - start_ts
+        mins, secs = divmod(int(elapsed), 60)
+        t_str = f"{mins:02d}:{secs:02d}"
+        if not activity_log or activity_log[-1]["msg"] != msg:
+            activity_log.append({"time": t_str, "pct": pct, "msg": msg})
+        slot.markdown(
+            render_audit_progress_card(pct, msg, domain, activity_log=activity_log, elapsed_s=elapsed),
+            unsafe_allow_html=True,
+        )
+
+    return _callback
 
 
 # ── Dimension Card Helper (Unified Image 2 Design) ───────────────────────────
@@ -1208,9 +1340,19 @@ def render_landing_page():
         rep = st.session_state.public_report
         data = rep if isinstance(rep, dict) else _report_to_dict(rep)
         url = rep.get("url", "") if isinstance(rep, dict) else getattr(rep, "url", "")
-        domain = urlparse(url).netloc.replace("www.", "") or url
-        hero_slot.markdown(render_hero_result_card(data, domain), unsafe_allow_html=True)
-        st.markdown(render_gated_two_column_report(data, domain), unsafe_allow_html=True)
+        err = data.get("error")
+        if err:
+            hero_slot.empty()
+            render_audit_error_card(err, data.get("error_details"), url=url, fetch_time_ms=data.get("fetch_time_ms", 0))
+            c_e1, c_e2, c_e3 = st.columns([1.2, 1, 1.2])
+            with c_e2:
+                if st.button("← Try Another Website", type="primary", use_container_width=True, key="pub_err_retry"):
+                    st.session_state.public_report = None
+                    st.rerun()
+        else:
+            domain = urlparse(url).netloc.replace("www.", "") or url
+            hero_slot.markdown(render_hero_result_card(data, domain), unsafe_allow_html=True)
+            st.markdown(render_gated_two_column_report(data, domain), unsafe_allow_html=True)
 
     else:
         form_errs = st.session_state.get("hero_form_errors", {})
@@ -1283,15 +1425,15 @@ def render_landing_page():
                 st.session_state.public_email = hero_email
                 dom = urlparse(norm_url).netloc.replace("www.", "") or norm_url
 
-                def _cb(pct, msg):
-                    hero_slot.markdown(render_audit_progress_card(pct, msg, dom), unsafe_allow_html=True)
+                _cb = _make_progress_callback(hero_slot, dom)
 
-                _cb(10, "Preparing analysis...")
+                _cb(5, "Preparing analysis...")
                 report = run_audit(
                     norm_url, hero_email,
                     full_site=True,
                     progress_callback=_cb
                 )
+                _cb(98, "Saving audit report to database...")
                 save_audit(report)
                 _cb(100, "Audit complete!")
                 time.sleep(0.4)
@@ -2021,7 +2163,7 @@ def render_full_report(data):
     domain = urlparse(url).netloc.replace("www.", "") or url
     error = data.get("error")
     if error:
-        st.error(f"**Audit error:** {error}")
+        render_audit_error_card(error, data.get("error_details"), url=url, fetch_time_ms=data.get("fetch_time_ms", 0))
         return
     render_full_dashboard_report(data, domain)
 
@@ -2444,7 +2586,12 @@ with col_right:
         report = st.session_state.report
         domain = urlparse(report.url).netloc.replace("www.","") or report.url
         if report.error:
-            st.error(f"**Could not audit:** {report.error}")
+            render_audit_error_card(
+                report.error,
+                getattr(report, "error_details", None),
+                url=report.url,
+                fetch_time_ms=report.fetch_time_ms,
+            )
             if st.button("← Try again"):
                 st.session_state.show_results = False
                 st.session_state.report = None
@@ -2544,10 +2691,9 @@ with col_right:
                 norm_url = dash_url if dash_url.startswith("http") else "https://" + dash_url
                 dom = urlparse(norm_url).netloc.replace("www.", "") or norm_url
 
-                def _dash_cb(pct, msg):
-                    hero_slot.markdown(render_audit_progress_card(pct, msg, dom), unsafe_allow_html=True)
+                _dash_cb = _make_progress_callback(hero_slot, dom)
 
-                _dash_cb(10, "Preparing analysis...")
+                _dash_cb(5, "Preparing analysis...")
                 api_key = (st.session_state.get('openai_api_key') or os.environ.get('OPENAI_API_KEY', '')) if dash_ai_test else ''
                 report = run_audit(
                     norm_url, dash_email, dash_kw.strip(),
@@ -2555,6 +2701,7 @@ with col_right:
                     openai_api_key=api_key,
                     progress_callback=_dash_cb
                 )
+                _dash_cb(98, "Saving audit report to database...")
                 save_audit(report)
                 _dash_cb(100, "Audit complete!")
                 time.sleep(0.4)

@@ -46,6 +46,7 @@ class AuditReport:
     audit_mode: str = "single"  # "single" | "full_site"
     # ──────────────────────────────────────────────────────────────────────
     insights: List[Dict[str, Any]] = field(default_factory=list)
+    error_details: Dict[str, Any] = field(default_factory=dict)
     page: Optional[Any] = None
 
 
@@ -77,32 +78,44 @@ def run_audit(url: str, email: str, keyword: str = "",
 
     if full_site:
         # ── FULL SITE MODE ────────────────────────────────────────────────
-        _prog(5, "Initializing crawler...")
+        _prog(5, "Initializing multi-page crawler...")
 
         def _crawl_progress(msg: str):
-            # Map the crawler progress messages to a nice percentage range (5% -> 25%)
+            # Map crawler progress cleanly across Step 1 (5-19%) and Step 2 (20-40%)
             if "Fetching homepage" in msg:
-                _prog(7, msg)
-            elif "Parsing sitemap" in msg:
-                _prog(10, msg)
-            elif "Crawled" in msg:
-                # E.g., "Crawled 3/10 internal pages..."
+                _prog(8, msg)
+            elif "Homepage fetched" in msg:
+                _prog(12, msg)
+            elif "Chromium" in msg or "SPA" in msg:
+                _prog(15, msg)
+            elif "Parsing sitemap" in msg or "Discovered" in msg:
+                _prog(18, msg)
+            elif "Crawling" in msg:
+                _prog(20, msg)
+            elif "Rendering [" in msg or "Crawled " in msg:
+                # E.g., "Crawled 3/10 internal pages (about: /about [ok])"
                 try:
-                    parts = msg.split()[1].split('/')
-                    c, t = int(parts[0]), int(parts[1])
-                    pct = 10 + int(15 * (c / max(1, t)))
-                    _prog(pct, msg)
+                    import re as _re
+                    m = _re.search(r'(\d+)\s*/\s*(\d+)', msg)
+                    if m:
+                        c, t = int(m.group(1)), int(m.group(2))
+                        pct = 21 + int(19 * (c / max(1, t)))
+                        _prog(min(40, pct), msg)
+                    else:
+                        _prog(25, msg)
                 except Exception:
-                    _prog(15, msg)
+                    _prog(25, msg)
             else:
-                _prog(10, msg)
+                _prog(22, msg)
 
         site_crawl = crawl_site(url, progress_callback=_crawl_progress)
         if not site_crawl.pages:
+            err_detail = site_crawl.errors[0] if site_crawl.errors else "Could not crawl any pages on this site."
             return AuditReport(url=url, email=email, keyword=keyword,
-                fetch_time_ms=0, error="Could not crawl any pages on this site.",
+                fetch_time_ms=0, error=err_detail,
                 overall_score=0, seo_score=0, ai_score=0,
-                overall_grade="Error", overall_color="red", audit_mode="full_site")
+                overall_grade="Error", overall_color="red", audit_mode="full_site",
+                error_details=site_crawl.error_details or {})
 
         # Get homepage
         homepage = site_crawl.pages[0].page
@@ -110,9 +123,10 @@ def run_audit(url: str, email: str, keyword: str = "",
             return AuditReport(url=url, email=email, keyword=keyword,
                 fetch_time_ms=homepage.fetch_time_ms, error=homepage.error,
                 overall_score=0, seo_score=0, ai_score=0,
-                overall_grade="Error", overall_color="red", audit_mode="full_site")
+                overall_grade="Error", overall_color="red", audit_mode="full_site",
+                error_details=homepage.error_details or {})
 
-        _prog(25, "Aggregating site signals…")
+        _prog(42, f"Aggregating site signals across {len(site_crawl.pages)} crawled page(s)...")
         # Aggregate signals across all pages
         agg_signals = aggregate_signals(site_crawl)
 
@@ -121,8 +135,12 @@ def run_audit(url: str, email: str, keyword: str = "",
 
         clean_domain = page.domain[4:] if page.domain.startswith("www.") else page.domain
         brand_name = clean_domain.split(".")[0].capitalize()
-        
-        _prog(40, "Validating external profiles (Trustpilot, G2, LinkedIn…)")
+
+        def _ext_progress(done_cnt: int, total_cnt: int, platform: str, msg: str):
+            pct = 45 + int(17 * (done_cnt / max(1, total_cnt)))
+            _prog(min(62, pct), msg)
+
+        _prog(45, "Validating external profiles (Trustpilot, G2, Clutch, LinkedIn...)")
         # Run external profile validation
         ext_validation = validate_external_profiles(
             domain=page.domain,
@@ -131,23 +149,31 @@ def run_audit(url: str, email: str, keyword: str = "",
             review_platform_links=agg_signals.all_review_platform_links,
             external_entity_links=agg_signals.all_external_entity_links,
             same_as_links=agg_signals.same_as_links,
+            progress_callback=_ext_progress,
         )
         fetch_time = site_crawl.crawl_time_ms
     else:
         # ── SINGLE PAGE MODE (original) ───────────────────────────────────
-        _prog(10, "Fetching page content…")
+        _prog(12, f"Fetching single page: {url}")
         page = fetch(url)
         if page.error:
             return AuditReport(url=url, email=email, keyword=keyword,
                 fetch_time_ms=page.fetch_time_ms, error=page.error,
                 overall_score=0, seo_score=0, ai_score=0,
-                overall_grade="Error", overall_color="red")
+                overall_grade="Error", overall_color="red",
+                error_details=page.error_details or {})
 
-        _prog(35, "Validating external profiles (Trustpilot, G2, LinkedIn…)")
+        _prog(30, f"Parsed {page.word_count} words, {len(page.schema_types)} schema type(s), {len(page.internal_links)} internal links.")
+
         # Even in single-page mode, validate external profiles
         clean_domain_single = page.domain[4:] if page.domain.startswith("www.") else page.domain
         brand_name_single = clean_domain_single.split(".")[0].capitalize()
-        
+
+        def _ext_progress_single(done_cnt: int, total_cnt: int, platform: str, msg: str):
+            pct = 45 + int(17 * (done_cnt / max(1, total_cnt)))
+            _prog(min(62, pct), msg)
+
+        _prog(45, "Validating external profiles (Trustpilot, G2, Clutch, LinkedIn...)")
         ext_validation = validate_external_profiles(
             domain=page.domain,
             brand_name=brand_name_single,
@@ -155,44 +181,55 @@ def run_audit(url: str, email: str, keyword: str = "",
             review_platform_links=page.review_platform_links,
             external_entity_links=page.external_entity_links,
             same_as_links=page.same_as_links,
+            progress_callback=_ext_progress_single,
         )
         fetch_time = page.fetch_time_ms
 
-    _prog(55, "Analysing SEO and Schema signals…")
     # ── Run all scoring modules ───────────────────────────────────────────
+    _prog(64, "Running SEO Foundation & Technical checks...")
     seo  = seo_score(page, keyword)
     ai   = ai_score(page, keyword)
+
+    _prog(66, "Evaluating AI Crawlability & Schema Markup Depth...")
     crawl = crawlability_score(page)
+
+    _prog(68, "Evaluating Entity, Knowledge Graph & Content Quality...")
     entity = entity_score(page)
     cq   = content_quality_score(page, keyword)
 
-    _prog(65, "Evaluating AI citation readiness (GEO modules)…")
+    _prog(72, "Evaluating AI Citation Readiness (7 GEO modules)...")
     geo  = geo_score(page, legacy_ai_score=ai.score)
 
-    _prog(75, "Scoring External Authority…")
+    _prog(76, "Scoring External Authority & Brand Signals...")
     # NEW: External authority + AI visibility
     ext_auth = external_authority_score(ext_validation)
 
     # Run live AI visibility test if API key provided
-    brand_name = page.domain.split(".")[0].capitalize()
+    clean_dom_ai = page.domain[4:] if page.domain.startswith("www.") else page.domain
+    brand_name = clean_dom_ai.split(".")[0].capitalize()
     if openai_api_key:
-        _prog(85, "🤖 Testing AI visibility with ChatGPT…")
+        def _ai_progress(idx: int, total: int, msg: str):
+            pct = 78 + int(8 * (idx / max(1, total)))
+            _prog(min(86, pct), msg)
+
+        _prog(78, "Running live AI visibility tests with ChatGPT...")
         ai_test_result = run_ai_visibility_test(
             brand_name=brand_name,
-            domain=page.domain,
+            domain=clean_dom_ai,
             keyword=keyword,
             api_key=openai_api_key,
+            progress_callback=_ai_progress,
         )
 
-    _prog(90, "Scoring AI Visibility…")
+    _prog(87, "Calculating AI Visibility score...")
     ai_vis = ai_visibility_score(page, ext_validation, ai_test_result)
 
     # Optional: broken links check
     if check_broken_links:
-        _prog(92, "Checking broken links…")
-        _check_broken_links(page)
+        _prog(88, "Checking sample of internal links for broken URLs...")
+        _check_broken_links(page, progress_callback=lambda msg: _prog(89, msg))
 
-    _prog(95, "Calculating final scores…")
+    _prog(92, "Computing weighted overall score & grade...")
 
     # ── Weighted overall score ────────────────────────────────────────────
     if full_site:
@@ -226,6 +263,7 @@ def run_audit(url: str, email: str, keyword: str = "",
         )
 
     grade, color = _grade(overall)
+    _prog(96, "Generating prioritized GEO & SEO insights...")
     insights = _insights(geo, crawl, entity, cq, seo, ext_auth, ai_vis)
 
     return AuditReport(
@@ -285,19 +323,33 @@ def _insights(geo, crawl, entity, cq, seo, ext_auth=None, ai_vis=None):
     return out
 
 
-def _check_broken_links(page, sample=15):
+def _check_broken_links(page, sample=15, progress_callback=None):
     """Optional: HEAD-check a sample of internal links for broken ones."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     checked = 0
     broken = []
     links = list(set(page.internal_links))[:sample]
-    for link in links:
+    total = len(links)
+
+    def _head_one(link):
         try:
             r = requests.head(link, headers=HEADERS, timeout=5, allow_redirects=True)
             if r.status_code >= 400:
-                broken.append((link, r.status_code))
+                return (link, r.status_code)
+            return None
         except Exception:
-            broken.append((link, "timeout"))
-        checked += 1
+            return (link, "timeout")
+
+    if links:
+        with ThreadPoolExecutor(max_workers=5) as ex:
+            futures = {ex.submit(_head_one, lk): lk for lk in links}
+            for f in as_completed(futures):
+                res = f.result()
+                if res:
+                    broken.append(res)
+                checked += 1
+                if progress_callback:
+                    progress_callback(f"Checked links ({checked}/{total})...")
     # Store results on page for use in a check card
     page._broken_links = broken
     page._links_checked = checked

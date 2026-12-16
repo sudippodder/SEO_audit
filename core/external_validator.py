@@ -417,6 +417,7 @@ def validate_external_profiles(
     external_entity_links: Dict[str, str] = None,
     same_as_links: List[str] = None,
     use_cache: bool = True,
+    progress_callback=None,
 ) -> ExternalValidationResult:
     """
     Validate external profiles for a domain/brand.
@@ -443,6 +444,8 @@ def validate_external_profiles(
     if use_cache:
         cached = _get_cached(clean_domain)
         if cached:
+            if progress_callback:
+                progress_callback(9, 9, "Cache", f"Loaded cached external profiles ({cached.profiles_found}/9 found)")
             return cached
 
     start = time.time()
@@ -469,7 +472,13 @@ def validate_external_profiles(
         ("Wikidata",         lambda: _validate_wikidata(brand_name)),
     ]
 
-    for platform_name, validator_fn in validators:
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    total_platforms = len(validators)
+    if progress_callback:
+        progress_callback(0, total_platforms, "External Profiles", f"Checking {total_platforms} external authority platforms in parallel...")
+
+    def _run_one(platform_name, validator_fn):
         try:
             profile = validator_fn()
             # Enrich with on-site link if we found one
@@ -481,13 +490,39 @@ def validate_external_profiles(
                 profile.extra_data["onsite_detected"] = True
             elif platform_name in onsite_links and profile.exists:
                 profile.extra_data["onsite_link"] = onsite_links[platform_name]
-            result.profiles.append(profile)
+            return profile
         except Exception as e:
-            result.profiles.append(ExternalProfile(
+            return ExternalProfile(
                 platform=platform_name,
                 verification_status="error",
                 error_message=str(e)[:100],
-            ))
+            )
+
+    profiles_by_name = {}
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        future_map = {
+            executor.submit(_run_one, pname, vfn): pname
+            for pname, vfn in validators
+        }
+        completed = 0
+        for future in as_completed(future_map):
+            pname = future_map[future]
+            profile = future.result()
+            profiles_by_name[pname] = profile
+            completed += 1
+            if progress_callback:
+                if profile.exists:
+                    state_txt = "Found"
+                elif profile.verification_status == "error":
+                    state_txt = "Blocked/Timeout"
+                else:
+                    state_txt = "Not found"
+                progress_callback(completed, total_platforms, pname, f"Checked {pname}: {state_txt} ({completed}/{total_platforms})")
+
+    # Preserve canonical platform ordering
+    for pname, _ in validators:
+        if pname in profiles_by_name:
+            result.profiles.append(profiles_by_name[pname])
 
     # ── Summarise ─────────────────────────────────────────────────────────
     result.profiles_found = sum(1 for p in result.profiles if p.exists)

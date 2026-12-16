@@ -231,6 +231,7 @@ def _report_to_dict(report) -> dict:
     d = {
         "url": report.url, "email": report.email, "keyword": report.keyword,
         "fetch_time_ms": report.fetch_time_ms, "error": report.error,
+        "error_details": getattr(report, "error_details", None) or {},
         "overall_score": report.overall_score, "seo_score": report.seo_score,
         "ai_score": report.ai_score, "overall_grade": report.overall_grade,
         "overall_color": report.overall_color,

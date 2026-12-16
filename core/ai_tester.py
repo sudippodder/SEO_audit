@@ -200,6 +200,7 @@ def run_ai_visibility_test(
     keyword: str = "",
     api_key: str = "",
     model: str = "gpt-4o-mini",
+    progress_callback=None,
 ) -> AITestResult:
     """
     Run AI visibility tests against OpenAI.
@@ -231,6 +232,8 @@ def run_ai_visibility_test(
     total_start = time.time()
 
     # ── Query 1: Brand Knowledge ──────────────────────────────────────────
+    if progress_callback:
+        progress_callback(1, 3, "Querying ChatGPT (1/3): Brand Knowledge test...")
     q1_prompt = (
         f"What do you know about {brand_name}? "
         f"Their website is {domain}. "
@@ -251,6 +254,8 @@ def run_ai_visibility_test(
     result.queries.append(q1)
 
     # ── Query 2: Keyword Recommendation ───────────────────────────────────
+    if progress_callback:
+        progress_callback(2, 3, "Querying ChatGPT (2/3): Keyword Recommendation test...")
     if keyword:
         q2_prompt = (
             f"What are the best {keyword}? "
@@ -279,6 +284,8 @@ def run_ai_visibility_test(
     result.queries.append(q2)
 
     # ── Query 3: Competitor Comparison ────────────────────────────────────
+    if progress_callback:
+        progress_callback(3, 3, "Querying ChatGPT (3/3): Competitor Comparison test...")
     q3_prompt = (
         f"Compare {brand_name} ({domain}) with its main competitors. "
         f"What are their strengths and weaknesses? "

@@ -1,22 +1,75 @@
 """fetcher.py — Full page fetch + signal extraction."""
-import re, json, time, requests
+import re, json, time, requests, urllib3
 from dataclasses import dataclass, field
 from typing import Optional, List
 from urllib.parse import urlparse, urljoin
 from bs4 import BeautifulSoup
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.5",
 }
+FALLBACK_HEADERS_LIST = [
+    {
+        "User-Agent": "GEOAuditTool/1.0",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.5",
+        "Connection": "close",
+    },
+    {
+        "User-Agent": "Mozilla/5.0",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Connection": "close",
+    },
+]
 TIMEOUT = 12
+
+
+def resilient_get(url: str, timeout: int = TIMEOUT, allow_redirects: bool = True) -> requests.Response:
+    """
+    Fetch a URL with automatic SSL and anti-bot/TLS-fingerprint fallbacks.
+    Some proxies (e.g. SiteGround) abort connections when a Python TLS client
+    sends a desktop Chrome User-Agent, or fail SSL verification on misconfigured chains.
+    """
+    last_exc = None
+    header_candidates = [HEADERS] + FALLBACK_HEADERS_LIST
+
+    for hdrs in header_candidates:
+        for verify_ssl in (True, False):
+            try:
+                resp = requests.get(
+                    url,
+                    headers=hdrs,
+                    timeout=timeout,
+                    allow_redirects=allow_redirects,
+                    verify=verify_ssl,
+                )
+                # If WAF/proxy rejected Chrome UA with 403/406, try fallback headers
+                if resp.status_code in (403, 406) and hdrs is HEADERS:
+                    break
+                return resp
+            except requests.exceptions.SSLError as e:
+                last_exc = e
+                if verify_ssl:
+                    continue  # retry same headers with verify=False
+                break
+            except requests.exceptions.ConnectionError as e:
+                last_exc = e
+                break  # try next User-Agent / Connection: close header set
+
+    if last_exc:
+        raise last_exc
+    raise requests.exceptions.ConnectionError("Connection failed.")
 
 @dataclass
 class ParsedPage:
     url: str; html: str; soup: object
     fetch_time_ms: int = 0; page_size_kb: float = 0
     status_code: int = 0; error: Optional[str] = None
+    error_details: dict = field(default_factory=dict)
     is_https: bool = False; final_url: str = ""
     title: str = ""; meta_description: str = ""
     canonical: str = ""; robots_meta: str = ""; viewport_meta: str = ""
@@ -79,6 +132,121 @@ class ParsedPage:
     review_platform_links: dict = field(default_factory=dict)  # {"G2": url, ...}
     press_mention_links: List[str] = field(default_factory=list)
 
+def _diagnose_http_error(resp: requests.Response, requested_url: str) -> tuple:
+    """Build a detailed diagnostic summary and metadata dict for failed HTTP responses."""
+    code = resp.status_code
+    reason_phrase = resp.reason or ""
+    headers = resp.headers or {}
+    server = headers.get("Server") or headers.get("server") or ""
+    retry_after = headers.get("Retry-After") or headers.get("retry-after") or ""
+    cf_ray = headers.get("CF-Ray") or headers.get("cf-ray") or ""
+    cf_mitigated = headers.get("cf-mitigated") or ""
+    content_type = headers.get("Content-Type") or ""
+    body_text = ""
+    page_title = ""
+    try:
+        body_text = resp.text[:4000] if resp.text else ""
+        m = re.search(r"<title[^>]*>(.*?)</title>", body_text, re.I | re.S)
+        if m:
+            page_title = re.sub(r"\s+", " ", m.group(1)).strip()[:120]
+    except Exception:
+        pass
+
+    lower_blob = f"{server} {page_title} {body_text[:1500]}".lower()
+    waf_provider = ""
+    is_bot_protection = False
+
+    if "vercel security checkpoint" in lower_blob or ("vercel" in server.lower() and code in (403, 429)):
+        waf_provider = "Vercel Security Checkpoint"
+        is_bot_protection = True
+    elif cf_ray or cf_mitigated or "cloudflare" in lower_blob or "just a moment" in page_title.lower() or "attention required" in page_title.lower():
+        waf_provider = "Cloudflare Bot Protection / WAF"
+        is_bot_protection = True
+    elif "akamai" in lower_blob or "access denied" in page_title.lower():
+        waf_provider = "Akamai / Edge WAF"
+        is_bot_protection = True
+    elif "captcha" in lower_blob or "turnstile" in lower_blob or "verify you are human" in lower_blob:
+        waf_provider = "Anti-Bot / CAPTCHA Challenge"
+        is_bot_protection = True
+    elif code in (401, 403, 429, 503):
+        is_bot_protection = True
+
+    if code == 429:
+        if waf_provider:
+            actual_reason = (
+                f"The target site is protected by {waf_provider} (Server: {server or 'Edge Proxy'}), "
+                f"which intercepted the automated audit request with HTTP 429 (Too Many Requests)"
+                f"{f' and returned the challenge page \"{page_title}\"' if page_title else ''}."
+            )
+        else:
+            actual_reason = (
+                f"The server rate-limited automated requests with HTTP 429 (Too Many Requests)."
+                f"{f' Server requested waiting {retry_after}s before retrying.' if retry_after else ''}"
+            )
+        geo_impact = (
+            "Search engines and AI crawlers (GPTBot, ClaudeBot, PerplexityBot) that receive HTTP 429 or security "
+            "challenges cannot read the page HTML, metadata, schema, or content—making the site invisible to AI answers."
+        )
+        how_to_fix = (
+            "1. Check edge security / Firewall settings (e.g., Vercel Bot Protection / Attack Challenge Mode, Cloudflare WAF) "
+            "and allow verified search & AI crawlers (GPTBot, ClaudeBot, PerplexityBot, OAI-SearchBot).\n"
+            "2. Relax aggressive IP/User-Agent rate limits on public HTML pages or exclude bot User-Agents.\n"
+            "3. Ensure /robots.txt and /llms.txt remain accessible without triggering a security checkpoint."
+        )
+    elif code in (401, 403):
+        actual_reason = (
+            f"Access to {resp.url} was denied with HTTP {code} ({reason_phrase or 'Forbidden'})"
+            f"{f' by {waf_provider}' if waf_provider else ''}"
+            f"{f' (Page title: \"{page_title}\")' if page_title else ''}."
+        )
+        geo_impact = (
+            "WAF or authentication rules returning 401/403 block AI crawlers from indexing your brand, services, and schema."
+        )
+        how_to_fix = (
+            "Whitelist legitimate search and AI User-Agents in your CDN/WAF (Cloudflare, Vercel, Akamai) and verify the URL "
+            "does not require login."
+        )
+    elif code == 404:
+        actual_reason = f"The requested URL returned HTTP 404 (Not Found) at {resp.url}."
+        geo_impact = "Broken or missing URLs cannot be indexed or cited by search engines or AI models."
+        how_to_fix = "Verify the URL spelling or configure a 301 redirect to the live canonical page."
+    elif code >= 500:
+        actual_reason = f"The target origin server failed with HTTP {code} ({reason_phrase or 'Server Error'}) at {resp.url}."
+        geo_impact = "Repeated 5xx server errors cause crawlers to drop pages from search and AI retrieval indexes."
+        how_to_fix = "Check origin server logs, PHP/app runtime health, and CDN upstream timeouts."
+    else:
+        actual_reason = f"The server returned HTTP {code} ({reason_phrase}) for {resp.url}."
+        geo_impact = "Non-200 responses prevent automated audit and AI crawler extraction."
+        how_to_fix = "Ensure the target URL responds with HTTP 200 OK for public GET requests."
+
+    short_summary = f"HTTP {code}"
+    if reason_phrase:
+        short_summary += f" ({reason_phrase})"
+    if waf_provider:
+        short_summary += f" — {waf_provider}"
+    elif page_title:
+        short_summary += f" — {page_title}"
+
+    details = {
+        "category": "bot_protection" if is_bot_protection else "http_error",
+        "status_code": code,
+        "reason_phrase": reason_phrase,
+        "requested_url": requested_url,
+        "final_url": resp.url,
+        "server": server or "Unknown",
+        "waf_provider": waf_provider or ("Rate Limiter" if code == 429 else "Origin / Proxy"),
+        "page_title": page_title,
+        "retry_after": retry_after,
+        "content_type": content_type,
+        "is_bot_protection": is_bot_protection,
+        "actual_reason": actual_reason,
+        "geo_impact": geo_impact,
+        "how_to_fix": how_to_fix,
+        "snippet": re.sub(r"\s+", " ", body_text)[:300],
+    }
+    return short_summary, details
+
+
 def fetch(url: str, provided_html: Optional[str] = None) -> "ParsedPage":
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
@@ -86,7 +254,7 @@ def fetch(url: str, provided_html: Optional[str] = None) -> "ParsedPage":
     
     if provided_html is None:
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT, allow_redirects=True)
+            resp = resilient_get(url, timeout=TIMEOUT, allow_redirects=True)
             elapsed = int((time.time() - start) * 1000)
             resp.raise_for_status()
             html = resp.text
@@ -95,13 +263,56 @@ def fetch(url: str, provided_html: Optional[str] = None) -> "ParsedPage":
             final_url = resp.url
             page_size_kb = round(len(resp.content)/1024, 1)
         except requests.exceptions.Timeout:
-            return ParsedPage(url=url, html="", soup=None, error=f"Timed out after {TIMEOUT}s.", fetch_time_ms=TIMEOUT*1000)
-        except requests.exceptions.ConnectionError:
-            return ParsedPage(url=url, html="", soup=None, error="Connection failed. Check the URL is publicly accessible.")
+            return ParsedPage(
+                url=url, html="", soup=None,
+                error=f"Request timed out after {TIMEOUT}s.",
+                error_details={
+                    "category": "timeout",
+                    "status_code": 0,
+                    "requested_url": url,
+                    "actual_reason": f"The server at {url} did not respond within {TIMEOUT} seconds.",
+                    "geo_impact": "Slow or unresponsive servers exceed crawler fetch timeouts and get skipped by AI engines.",
+                    "how_to_fix": "Check server TTFB, CDN caching, and origin firewall responsiveness.",
+                },
+                fetch_time_ms=TIMEOUT*1000,
+            )
+        except requests.exceptions.ConnectionError as e:
+            err_str = str(e)[:220]
+            return ParsedPage(
+                url=url, html="", soup=None,
+                error=f"Connection failed: {err_str}",
+                error_details={
+                    "category": "connection_error",
+                    "status_code": 0,
+                    "requested_url": url,
+                    "actual_reason": f"Could not establish an HTTP/TLS connection to {url}. Underlying error: {err_str}",
+                    "geo_impact": "If automated clients cannot complete TLS/HTTP handshakes, crawlers cannot access the site.",
+                    "how_to_fix": "Verify DNS resolution, SSL certificate chain validity, and firewall rules.",
+                },
+            )
         except requests.exceptions.HTTPError as e:
-            return ParsedPage(url=url, html="", soup=None, error=f"HTTP {e.response.status_code}.", status_code=e.response.status_code)
+            elapsed = int((time.time() - start) * 1000)
+            summary, err_details = _diagnose_http_error(e.response, url)
+            return ParsedPage(
+                url=url, html="", soup=None,
+                error=summary,
+                error_details=err_details,
+                status_code=e.response.status_code,
+                fetch_time_ms=elapsed,
+                final_url=e.response.url,
+            )
         except Exception as e:
-            return ParsedPage(url=url, html="", soup=None, error=str(e))
+            return ParsedPage(
+                url=url, html="", soup=None,
+                error=str(e),
+                error_details={
+                    "category": "unexpected_error",
+                    "requested_url": url,
+                    "actual_reason": f"{type(e).__name__}: {str(e)}",
+                    "geo_impact": "Unexpected fetch failure prevented page extraction.",
+                    "how_to_fix": "Verify the URL is valid and publicly accessible.",
+                },
+            )
     else:
         elapsed = int((time.time() - start) * 1000)
         html = provided_html
@@ -121,7 +332,7 @@ def fetch(url: str, provided_html: Optional[str] = None) -> "ParsedPage":
     base = f"{urlparse(final_url).scheme}://{urlparse(final_url).netloc}"
     # robots.txt — AI directives + sitemap
     try:
-        rr = requests.get(f"{base}/robots.txt", headers=HEADERS, timeout=5)
+        rr = resilient_get(f"{base}/robots.txt", timeout=5)
         if rr.status_code == 200:
             page.has_robots_txt = True
             rt = rr.text
@@ -130,7 +341,7 @@ def fetch(url: str, provided_html: Optional[str] = None) -> "ParsedPage":
     except: pass
     # llms.txt
     try:
-        lr = requests.get(f"{base}/llms.txt", headers=HEADERS, timeout=5)
+        lr = resilient_get(f"{base}/llms.txt", timeout=5)
         page.has_llms_txt = (lr.status_code == 200 and len(lr.text) > 10)
     except: pass
     return page

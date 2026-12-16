@@ -15,7 +15,7 @@ from typing import List, Optional, Dict, Set, Tuple, Callable
 from urllib.parse import urlparse, urljoin
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from playwright.sync_api import sync_playwright
-from .fetcher import fetch, ParsedPage, HEADERS, TIMEOUT
+from .fetcher import fetch, resilient_get, ParsedPage, HEADERS, TIMEOUT
 
 
 # ── Page type patterns ────────────────────────────────────────────────────────
@@ -94,6 +94,7 @@ class SiteCrawlResult:
     pages_crawled: int = 0
     crawl_time_ms: int = 0
     errors: List[str] = field(default_factory=list)
+    error_details: dict = field(default_factory=dict)
     bot_protection_detected: bool = False
 
 
@@ -137,7 +138,7 @@ def _parse_sitemap(base_url: str) -> List[str]:
     ]
     for sitemap_url in sitemap_urls_to_try:
         try:
-            resp = requests.get(sitemap_url, headers=HEADERS, timeout=8)
+            resp = resilient_get(sitemap_url, timeout=8)
             if resp.status_code != 200:
                 continue
             root = ET.fromstring(resp.content)
@@ -148,7 +149,7 @@ def _parse_sitemap(base_url: str) -> List[str]:
                 # It's a sitemap index — fetch first 2 child sitemaps
                 for sm in sitemaps[:2]:
                     try:
-                        child_resp = requests.get(sm.text, headers=HEADERS, timeout=8)
+                        child_resp = resilient_get(sm.text, timeout=8)
                         if child_resp.status_code == 200:
                             child_root = ET.fromstring(child_resp.content)
                             for loc in child_root.findall(".//sm:url/sm:loc", ns):
@@ -240,93 +241,130 @@ def crawl_site(url: str, max_pages: int = 50, max_workers: int = 6, progress_cal
 
     # ── Step 2: Fetch homepage ────────────────────────────────────────────
     if progress_callback:
-        progress_callback("Fetching homepage...")
+        progress_callback(f"Fetching homepage: {url}")
     homepage = fetch(url)
     if homepage.error:
         result.errors.append(f"Homepage fetch failed: {homepage.error}")
+        result.error_details = homepage.error_details or {}
+        if result.error_details.get("is_bot_protection"):
+            result.bot_protection_detected = True
         result.crawl_time_ms = int((time.time() - start) * 1000)
         return result
         
     if homepage.is_bot_blocked:
         result.bot_protection_detected = True
 
+    if progress_callback:
+        progress_callback(f"Homepage fetched ({homepage.fetch_time_ms}ms, {homepage.word_count} words). Checking render mode...")
+
     # ── CHECK FOR SPA ─────────────────────────────────────────────────────
-    is_spa = homepage.page_render_type == "js-heavy" or (len(homepage.internal_links) < 2 and homepage.script_count > 0)
-    
+    # Only invoke Playwright when HTTP HTML lacks rendered content/links
+    is_spa = (len(homepage.internal_links) < 2 and homepage.script_count > 0) or (
+        homepage.page_render_type == "js-heavy" and homepage.word_count < 250 and len(homepage.internal_links) < 5
+    )
+
     if is_spa:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(
-                headless=True,
-                args=["--disable-blink-features=AutomationControlled"]
-            )
-            context = browser.new_context(
-                user_agent=HEADERS["User-Agent"],
-                viewport={"width": 1920, "height": 1080}
-            )
-            pw_page = context.new_page()
-            
-            try:
-                pw_page.goto(url, timeout=30000, wait_until="networkidle")
-            except Exception:
-                pass
-            
-            html = pw_page.content()
-            homepage = fetch(url, provided_html=html)
-            if homepage.is_bot_blocked:
-                result.bot_protection_detected = True
-            
-            result.pages.append(CrawledPage(page=homepage, page_type="homepage", url=url, confidence=1.0))
-            candidates = _discover_pages(homepage, base_url)
-            
-            sitemap_urls = _parse_sitemap(base_url)
-            result.sitemap_found = len(sitemap_urls) > 0
-            result.pages_discovered = sum(len(v) for v in candidates.values()) + 1
-            
-            urls_to_fetch: List[Tuple[str, str]] = []
-            for page_type in GEO_PRIORITY_TYPES:
-                type_candidates = candidates.get(page_type, [])
-                if type_candidates:
-                    type_candidates.sort(key=lambda x: x[1], reverse=True)
-                    best_url, best_conf = type_candidates.pop(0)
-                    urls_to_fetch.append((best_url, page_type))
-                    if len(urls_to_fetch) >= max_pages - 1:
-                        break
-                        
-            if len(urls_to_fetch) < max_pages - 1:
-                remaining = []
-                for pt, type_candidates in candidates.items():
-                    for c_url, conf in type_candidates:
-                        remaining.append((c_url, pt, conf))
-                remaining.sort(key=lambda x: x[2], reverse=True)
-                for r_url, pt, conf in remaining:
-                    if len(urls_to_fetch) >= max_pages - 1:
-                        break
-                    urls_to_fetch.append((r_url, pt))
-            
-            # Fetch candidate pages sequentially using Playwright
-            if progress_callback:
-                progress_callback(f"Crawling {len(urls_to_fetch)} discovered pages...")
-            
-            completed = 0
-            total = len(urls_to_fetch)
-            for fetch_url, ptype in urls_to_fetch:
+        if progress_callback:
+            progress_callback("JS-heavy / SPA site detected — launching headless Chromium...")
+        pw_ok = False
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(
+                    headless=True,
+                    args=["--disable-blink-features=AutomationControlled"]
+                )
+                context = browser.new_context(
+                    ignore_https_errors=True,
+                    user_agent=HEADERS["User-Agent"],
+                    viewport={"width": 1920, "height": 1080}
+                )
+                pw_page = context.new_page()
+
                 try:
-                    pw_page.goto(fetch_url, timeout=20000, wait_until="networkidle")
+                    if progress_callback:
+                        progress_callback(f"Rendering homepage in Chromium: {url}")
+                    pw_page.goto(url, timeout=30000, wait_until="networkidle")
+                    html = pw_page.content()
+                    if html and len(html) > len(homepage.html or ""):
+                        rendered = fetch(url, provided_html=html)
+                        if not rendered.error:
+                            homepage = rendered
+                            pw_ok = True
                 except Exception:
-                    pass
-                sub_html = pw_page.content()
-                sub_page = fetch(fetch_url, provided_html=sub_html)
-                if not sub_page.error:
-                    result.pages.append(CrawledPage(page=sub_page, page_type=ptype, url=fetch_url))
-                
-                completed += 1
-                if progress_callback:
-                    progress_callback(f"Crawled {completed}/{total} internal pages...")
-            
-            browser.close()
-            result.pages_crawled = len(result.pages)
-            result.crawl_time_ms = int((time.time() - start) * 1000)
-            return result
+                    pw_ok = False
+
+                if not pw_ok:
+                    browser.close()
+                    if progress_callback:
+                        progress_callback("Chromium render unavailable — continuing with HTTP crawler...")
+                else:
+                    if homepage.is_bot_blocked:
+                        result.bot_protection_detected = True
+
+                    result.pages.append(CrawledPage(page=homepage, page_type="homepage", url=url, confidence=1.0))
+                    if progress_callback:
+                        progress_callback("Parsing sitemap and discovering SPA internal links...")
+                    candidates = _discover_pages(homepage, base_url)
+
+                    sitemap_urls = _parse_sitemap(base_url)
+                    result.sitemap_found = len(sitemap_urls) > 0
+                    result.pages_discovered = sum(len(v) for v in candidates.values()) + 1
+                    if progress_callback:
+                        sm_note = f"sitemap ({len(sitemap_urls)} URLs)" if result.sitemap_found else "no sitemap"
+                        progress_callback(f"Discovered {result.pages_discovered} candidate pages ({sm_note})")
+
+                    urls_to_fetch: List[Tuple[str, str]] = []
+                    for page_type in GEO_PRIORITY_TYPES:
+                        type_candidates = candidates.get(page_type, [])
+                        if type_candidates:
+                            type_candidates.sort(key=lambda x: x[1], reverse=True)
+                            best_url, best_conf = type_candidates.pop(0)
+                            urls_to_fetch.append((best_url, page_type))
+                            if len(urls_to_fetch) >= max_pages - 1:
+                                break
+
+                    if len(urls_to_fetch) < max_pages - 1:
+                        remaining = []
+                        for pt, type_candidates in candidates.items():
+                            for c_url, conf in type_candidates:
+                                remaining.append((c_url, pt, conf))
+                        remaining.sort(key=lambda x: x[2], reverse=True)
+                        for r_url, pt, conf in remaining:
+                            if len(urls_to_fetch) >= max_pages - 1:
+                                break
+                            urls_to_fetch.append((r_url, pt))
+
+                    if progress_callback:
+                        progress_callback(f"Crawling {len(urls_to_fetch)} discovered pages via Chromium...")
+
+                    completed = 0
+                    total = len(urls_to_fetch)
+                    for fetch_url, ptype in urls_to_fetch:
+                        if progress_callback:
+                            short_path = urlparse(fetch_url).path or "/"
+                            progress_callback(f"Rendering [{ptype}] {short_path} ({completed + 1}/{total})...")
+                        sub_page = None
+                        try:
+                            pw_page.goto(fetch_url, timeout=20000, wait_until="networkidle")
+                            sub_html = pw_page.content()
+                            sub_page = fetch(fetch_url, provided_html=sub_html)
+                        except Exception:
+                            sub_page = fetch(fetch_url)
+                        if sub_page and not sub_page.error:
+                            result.pages.append(CrawledPage(page=sub_page, page_type=ptype, url=fetch_url))
+
+                        completed += 1
+                        if progress_callback:
+                            short_path = urlparse(fetch_url).path or "/"
+                            progress_callback(f"Crawled {completed}/{total} internal pages ({ptype}: {short_path})")
+
+                    browser.close()
+                    result.pages_crawled = len(result.pages)
+                    result.crawl_time_ms = int((time.time() - start) * 1000)
+                    return result
+        except Exception:
+            if progress_callback:
+                progress_callback("Chromium unavailable — continuing with HTTP crawler...")
 
     result.pages.append(CrawledPage(page=homepage, page_type="homepage", url=url, confidence=1.0))
 
@@ -339,6 +377,9 @@ def crawl_site(url: str, max_pages: int = 50, max_workers: int = 6, progress_cal
     sitemap_urls = _parse_sitemap(base_url)
     result.sitemap_found = len(sitemap_urls) > 0
     result.pages_discovered = sum(len(v) for v in candidates.values()) + 1  # +1 for homepage
+    if progress_callback:
+        sm_note = f"sitemap ({len(sitemap_urls)} URLs)" if result.sitemap_found else "no sitemap"
+        progress_callback(f"Discovered {result.pages_discovered} candidate pages ({sm_note})")
 
     # ── Step 4: Select best candidate per type ────────────────────────────
     urls_to_fetch: List[Tuple[str, str]] = []  # (url, page_type)
@@ -389,12 +430,15 @@ def crawl_site(url: str, max_pages: int = 50, max_workers: int = 6, progress_cal
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {executor.submit(_fetch_page, ut): ut for ut in urls_to_fetch}
         for future in as_completed(futures):
+            fetch_url, ptype = futures[future]
             crawled = future.result()
             if crawled:
                 result.pages.append(crawled)
             completed += 1
             if progress_callback:
-                progress_callback(f"Crawled {completed}/{total} internal pages...")
+                short_path = urlparse(fetch_url).path or "/"
+                status_tag = "ok" if crawled else "skipped"
+                progress_callback(f"Crawled {completed}/{total} internal pages ({ptype}: {short_path} [{status_tag}])")
 
     result.pages_crawled = len(result.pages)
     result.crawl_time_ms = int((time.time() - start) * 1000)
