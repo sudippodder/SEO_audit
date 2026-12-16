@@ -1,7 +1,7 @@
 import os, time, json, validators, sys, asyncio, html as _html
 import streamlit as st
 from dotenv import load_dotenv
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote
 load_dotenv()
 
 # Suppress harmless Windows asyncio ConnectionResetError (WinError 10054) on client disconnect/refresh
@@ -64,6 +64,26 @@ def decode_session_token(token: str, max_age_days: int = 30):
         return _serializer.loads(token, max_age=max_age_days * 86400)
     except Exception:
         return None
+
+
+def _get_active_session_token() -> str:
+    """Return active signed session token for the logged-in user, or empty string."""
+    user = st.session_state.get("user")
+    if not user:
+        return ""
+    tok = st.session_state.get("session_token") or st.query_params.get("session") or ""
+    if not tok or not decode_session_token(tok):
+        tok = make_session_token(user["email"])
+    st.session_state["session_token"] = tok
+    return tok
+
+
+def _nav_href(page_slug: str) -> str:
+    """Build internal navigation href that preserves the logged-in session token."""
+    tok = _get_active_session_token()
+    if tok:
+        return f"?page={page_slug}&session={quote(tok, safe='')}"
+    return f"?page={page_slug}"
 
 st.set_page_config(page_title="GEO Readiness Audit", page_icon="🤖", layout="wide", initial_sidebar_state="expanded")
 
@@ -638,12 +658,16 @@ div[data-testid="stForm"] > div{background:transparent!important;border:none!imp
 
 # ── Modular Navigation & Footer ──────────────────────────────────────────────
 def render_navbar(active_page="home"):
-    auth_btn = '<a href="?page=auth" target="_self" class="lp-get-started-btn">Get Started</a>' if not st.session_state.get("user") else '<a href="?page=dashboard" target="_self" class="lp-get-started-btn">Dashboard</a>'
+    auth_btn = (
+        f'<a href="{_nav_href("auth")}" target="_self" class="lp-get-started-btn">Get Started</a>'
+        if not st.session_state.get("user")
+        else f'<a href="{_nav_href("dashboard")}" target="_self" class="lp-get-started-btn">Dashboard</a>'
+    )
     return f'''
     <!-- ── NAVBAR ─────────────────────────────────────────── -->
     <div class="lp-nav">
       <!-- Logo: Virtual Employee ® with Future of Work subtitle + Teal Badge -->
-      <a href="?page=landing" target="_self" class="lp-brand">
+      <a href="{_nav_href("landing")}" target="_self" class="lp-brand">
         <div class="ve-logo-text-block">
           <div class="ve-logo-title">Virtual<br>Employee<span class="ve-reg">&reg;</span></div>
           <div class="ve-logo-tagline">Future of Work</div>
@@ -658,13 +682,13 @@ def render_navbar(active_page="home"):
 
       <!-- Menu links + Get Started button from Figma design -->
       <nav class="lp-nav-menu">
-        <a href="?page=landing" target="_self" class="lp-nav-item {'active' if active_page in ('home', 'landing') else ''}">Home</a>
-        <a href="?page=how-it-works" target="_self" class="lp-nav-item {'active' if active_page=='how-it-works' else ''}">How it works</a>
-        <a href="?page=faq" target="_self" class="lp-nav-item {'active' if active_page=='faq' else ''}">FAQ</a>
-        <a href="?page=testimonials" target="_self" class="lp-nav-item {'active' if active_page=='testimonials' else ''}">700+ Testimonials</a>
-        <a href="?page=one-click-hire" target="_self" class="lp-nav-item {'active' if active_page=='one-click-hire' else ''}">1-Click Hire</a>
-        <a href="?page=case-studies" target="_self" class="lp-nav-item {'active' if active_page=='case-studies' else ''}">200+ Case Studies</a>
-        <a href="?page=contact" target="_self" class="lp-nav-item {'active' if active_page=='contact' else ''}">Contact Us</a>
+        <a href="{_nav_href("landing")}" target="_self" class="lp-nav-item {'active' if active_page in ('home', 'landing') else ''}">Home</a>
+        <a href="{_nav_href("how-it-works")}" target="_self" class="lp-nav-item {'active' if active_page=='how-it-works' else ''}">How it works</a>
+        <a href="{_nav_href("faq")}" target="_self" class="lp-nav-item {'active' if active_page=='faq' else ''}">FAQ</a>
+        <a href="{_nav_href("testimonials")}" target="_self" class="lp-nav-item {'active' if active_page=='testimonials' else ''}">700+ Testimonials</a>
+        <a href="{_nav_href("one-click-hire")}" target="_self" class="lp-nav-item {'active' if active_page=='one-click-hire' else ''}">1-Click Hire</a>
+        <a href="{_nav_href("case-studies")}" target="_self" class="lp-nav-item {'active' if active_page=='case-studies' else ''}">200+ Case Studies</a>
+        <a href="{_nav_href("contact")}" target="_self" class="lp-nav-item {'active' if active_page=='contact' else ''}">Contact Us</a>
         {auth_btn}
       </nav>
 
@@ -688,50 +712,50 @@ def render_navbar(active_page="home"):
     '''
 
 def render_footer():
-    return '''
+    return f'''
     <!-- ── FOOTER ───────────────────────────────────────────────── -->
     <div class="lp-footer-dark">
       <div class="lp-footer-grid">
         <div class="lp-footer-col">
           <h4>Company</h4>
-          <a href="?page=about-us" target="_self">About Us</a>
-          <a href="?page=outsource-to-india" target="_self">Outsource to India</a>
-          <a href="?page=offshore-staffing" target="_self">Offshore Staffing</a>
-          <a href="?page=awards-recognition" target="_self">Awards and Recognition</a>
-          <a href="?page=your-cloud-company" target="_self">Your Cloud Company</a>
-          <a href="?page=infrastructure" target="_self">Infrastructure</a>
-          <a href="?page=contact" target="_self">Contact Us</a>
-          <a href="?page=sitemap" target="_self">Sitemap</a>
+          <a href="{_nav_href("about-us")}" target="_self">About Us</a>
+          <a href="{_nav_href("outsource-to-india")}" target="_self">Outsource to India</a>
+          <a href="{_nav_href("offshore-staffing")}" target="_self">Offshore Staffing</a>
+          <a href="{_nav_href("awards-recognition")}" target="_self">Awards and Recognition</a>
+          <a href="{_nav_href("your-cloud-company")}" target="_self">Your Cloud Company</a>
+          <a href="{_nav_href("infrastructure")}" target="_self">Infrastructure</a>
+          <a href="{_nav_href("contact")}" target="_self">Contact Us</a>
+          <a href="{_nav_href("sitemap")}" target="_self">Sitemap</a>
         </div>
         <div class="lp-footer-col">
           <h4>Why VE</h4>
-          <a href="?page=why-virtual-employee" target="_self">Why Virtual Employee</a>
-          <a href="?page=how-ve-works" target="_self">How Does VE Work</a>
-          <a href="?page=offshore-office-india" target="_self">Your Offshore Office in India</a>
-          <a href="?page=working-remotely" target="_self">Working Remotely</a>
-          <a href="?page=ve-advantage" target="_self">VE Advantage</a>
-          <a href="?page=data-security" target="_self">Data Security at VE</a>
-          <a href="?page=cost-pricing" target="_self">More About Cost</a>
-          <a href="?page=freelancers-vs-ve" target="_self">Freelancers Vs Virtual Employees</a>
-          <a href="?page=outsourcing-pain-points" target="_self">Outsourcing Pain Points</a>
+          <a href="{_nav_href("why-virtual-employee")}" target="_self">Why Virtual Employee</a>
+          <a href="{_nav_href("how-ve-works")}" target="_self">How Does VE Work</a>
+          <a href="{_nav_href("offshore-office-india")}" target="_self">Your Offshore Office in India</a>
+          <a href="{_nav_href("working-remotely")}" target="_self">Working Remotely</a>
+          <a href="{_nav_href("ve-advantage")}" target="_self">VE Advantage</a>
+          <a href="{_nav_href("data-security")}" target="_self">Data Security at VE</a>
+          <a href="{_nav_href("cost-pricing")}" target="_self">More About Cost</a>
+          <a href="{_nav_href("freelancers-vs-ve")}" target="_self">Freelancers Vs Virtual Employees</a>
+          <a href="{_nav_href("outsourcing-pain-points")}" target="_self">Outsourcing Pain Points</a>
         </div>
         <div class="lp-footer-col">
           <h4>Resources</h4>
-          <a href="?page=case-studies" target="_self">Case Studies</a>
-          <a href="?page=domain-faqs" target="_self">Domain FAQs</a>
-          <a href="?page=articles" target="_self">Articles</a>
-          <a href="?page=blogs" target="_self">Blogs</a>
-          <a href="?page=videos" target="_self">Videos</a>
-          <a href="?page=faq" target="_self">VE FAQs</a>
-          <a href="?page=guides" target="_self">Guides</a>
-          <a href="?page=ebooks" target="_self">eBooks</a>
+          <a href="{_nav_href("case-studies")}" target="_self">Case Studies</a>
+          <a href="{_nav_href("domain-faqs")}" target="_self">Domain FAQs</a>
+          <a href="{_nav_href("articles")}" target="_self">Articles</a>
+          <a href="{_nav_href("blogs")}" target="_self">Blogs</a>
+          <a href="{_nav_href("videos")}" target="_self">Videos</a>
+          <a href="{_nav_href("faq")}" target="_self">VE FAQs</a>
+          <a href="{_nav_href("guides")}" target="_self">Guides</a>
+          <a href="{_nav_href("ebooks")}" target="_self">eBooks</a>
         </div>
         <div class="lp-footer-col">
           <h4>Policy</h4>
-          <a href="?page=refund-policy" target="_self">Refund Policy</a>
-          <a href="?page=privacy-policy" target="_self">Privacy Policy</a>
-          <a href="?page=cookie-policy" target="_self">Cookie Policy</a>
-          <a href="?page=user-agreement" target="_self">User Agreement</a>
+          <a href="{_nav_href("refund-policy")}" target="_self">Refund Policy</a>
+          <a href="{_nav_href("privacy-policy")}" target="_self">Privacy Policy</a>
+          <a href="{_nav_href("cookie-policy")}" target="_self">Cookie Policy</a>
+          <a href="{_nav_href("user-agreement")}" target="_self">User Agreement</a>
         </div>
         <div class="lp-footer-col">
           <h4>Discover us on social</h4>
@@ -1019,7 +1043,7 @@ def render_hero_result_card(data, domain, new_analysis_href=None):
 
     clean_dom = domain.replace("https://", "").replace("http://", "").rstrip("/")
     if not new_analysis_href:
-        new_analysis_href = "?page=dashboard" if st.session_state.get("user") else "?page=landing"
+        new_analysis_href = _nav_href("dashboard") if st.session_state.get("user") else _nav_href("landing")
 
     html = f'''<div class="lp-hero-result-card lp-fade">
 <div class="lp-hero-result-top">
@@ -1151,7 +1175,7 @@ def render_full_dashboard_report(data, domain):
     """Render the full unlocked multi-dimensional report in the modern Image 2 design."""
     clean_dom = domain.replace("https://", "").replace("http://", "").replace("/", "").replace(".", "_") or "report"
     # 1. Hero Result Card
-    st.markdown(render_hero_result_card(data, domain, new_analysis_href="?page=dashboard"), unsafe_allow_html=True)
+    st.markdown(render_hero_result_card(data, domain, new_analysis_href=_nav_href("dashboard")), unsafe_allow_html=True)
 
     # 2. Site Crawl Box (if full-site crawl was performed)
     crawl = data.get("site_crawl_result")
@@ -1540,11 +1564,16 @@ def render_landing_page():
       </details>
     </div>
 
+    <!-- ── FAQ END ───────────────────────────────────────────────── -->
+    ''', unsafe_allow_html=True)
+    cta_href = _nav_href("dashboard") if st.session_state.get("user") else _nav_href("auth")
+    cta_lbl = "Go to Dashboard" if st.session_state.get("user") else "Get Started"
+    st.markdown(f'''
     <!-- ── CTA BLOCK ────────────────────────────────────────────── -->
     <div class="lp-cta-block">
       <h2>Want Continuous AI SEO Monitoring?</h2>
       <p>Track your AI search visibility over time, identify optimization opportunities, monitor performance changes, and stay ahead as AI search evolves.</p>
-      <a href="?page=auth" target="_self" class="lp-cta-btn">Get Started</a>
+      <a href="{cta_href}" target="_self" class="lp-cta-btn">{cta_lbl}</a>
     </div>
     ''', unsafe_allow_html=True)
     st.markdown(render_footer(), unsafe_allow_html=True)
@@ -1670,8 +1699,11 @@ def render_auth_page():
             if st.button("Login", type="primary", use_container_width=True, key="auth_btn_l"):
                 user = get_user_by_email(l_email)
                 if user and verify_password(l_pwd, user["password_hash"]):
+                    token = make_session_token(user["email"])
                     st.session_state.user = user
-                    st.query_params["session"] = make_session_token(user["email"])
+                    st.session_state.session_token = token
+                    st.query_params["session"] = token
+                    st.query_params["page"] = "dashboard"
                     st.success("Logged in successfully!")
                     if st.session_state.get("public_report"):
                         st.session_state.report = st.session_state.public_report
@@ -1698,8 +1730,11 @@ def render_auth_page():
                     uid = create_user(r_email, hash_password(r_pwd))
                     if uid:
                         user = get_user_by_email(r_email)
+                        token = make_session_token(user["email"])
                         st.session_state.user = user
-                        st.query_params["session"] = make_session_token(user["email"])
+                        st.session_state.session_token = token
+                        st.query_params["session"] = token
+                        st.query_params["page"] = "dashboard"
                         st.success("Account created successfully!")
                         if st.session_state.get("public_report"):
                             st.session_state.report = st.session_state.public_report
@@ -2172,9 +2207,9 @@ def render_contact_page():
     """Render dedicated Contact Us page with direct call/email links, global offices, and interactive inquiry form."""
     st.markdown(render_navbar("contact"), unsafe_allow_html=True)
     
-    st.markdown('''<div class="lp-cms-wrapper lp-fade">
+    st.markdown(f'''<div class="lp-cms-wrapper lp-fade">
 <div class="lp-cms-breadcrumb">
-<a href="?page=landing">Home</a> <span>/</span> <span>Contact Us</span>
+<a href="{_nav_href("landing")}" target="_self">Home</a> <span>/</span> <span>Contact Us</span>
 </div>
 <div class="lp-cms-hero" style="padding:36px 32px 28px;margin-bottom:24px;">
 <span class="lp-cms-badge">Direct Communication</span>
@@ -2324,7 +2359,7 @@ def render_cms_page(slug):
     full_cms_html = (
         f'<div class="lp-cms-wrapper lp-fade">'
         f'<div class="lp-cms-breadcrumb">'
-        f'<a href="?page=landing">Home</a> <span>/</span> <span>{data["title"]}</span>'
+        f'<a href="{_nav_href("landing")}" target="_self">Home</a> <span>/</span> <span>{data["title"]}</span>'
         f'</div>'
         f'<div class="lp-cms-hero">'
         f'<span class="lp-cms-badge">{data["badge"]}</span>'
@@ -2338,7 +2373,7 @@ def render_cms_page(slug):
         f'<div class="lp-cms-cta-banner">'
         f'<h2>{cta_txt}</h2>'
         f'<p>Connect with our expert team to audit your search presence or hire dedicated offshore talent.</p>'
-        f'<a href="?page=contact" class="lp-cms-cta-btn">{cta_b}</a>'
+        f'<a href="{_nav_href("contact")}" target="_self" class="lp-cms-cta-btn">{cta_b}</a>'
         f'</div>'
         f'</div>'
     )
@@ -2355,6 +2390,7 @@ for k,v in [
     ("show_results", False),
     ("view_saved", None),
     ("user", None),
+    ("session_token", None),
     ("view_admin", False),
     ("page", "landing"),
     ("public_report", None),
@@ -2373,15 +2409,21 @@ if not st.session_state.user:
             recovered_user = get_user_by_email(sess_data["email"])
             if recovered_user:
                 st.session_state.user = recovered_user
+                st.session_state.session_token = sess_token
                 if "page" not in st.query_params:
                     st.session_state.page = "dashboard"
         else:
             if "session" in st.query_params:
                 del st.query_params["session"]
+else:
+    active_tok = _get_active_session_token()
+    if active_tok and st.query_params.get("session") != active_tok:
+        st.query_params["session"] = active_tok
 
 # If authenticated user arrives on auth page with session, send to dashboard
 if st.session_state.user and st.session_state.page == "auth":
     st.session_state.page = "dashboard"
+    st.query_params["page"] = "dashboard"
 
 # 1. If explicit auth page requested or user clicks login/register
 if st.session_state.page == "auth" and not st.session_state.user:
@@ -2443,19 +2485,9 @@ with col_left:
             else:
                 st.error("Password too short.")
         st.markdown("<hr style='margin:10px 0;border:none;border-top:1px solid #E2E8F0;'>", unsafe_allow_html=True)
-        st.markdown("<strong style='font-size:12px;color:#1E293B;'>🤖 AI Testing Key</strong>", unsafe_allow_html=True)
-        openai_key = st.text_input("OpenAI API Key", type="password", key="openai_key", placeholder="sk-...", label_visibility="collapsed")
-        if openai_key:
-            st.session_state.openai_api_key = openai_key
-            st.success("✅ API key saved")
-        elif st.session_state.get('openai_api_key'):
-            st.info("Key in session")
-        elif os.environ.get('OPENAI_API_KEY'):
-            st.info("Key in .env")
-        st.markdown("<hr style='margin:10px 0;border:none;border-top:1px solid #E2E8F0;'>", unsafe_allow_html=True)
         if st.button("Logout", use_container_width=True, key="dash_logout_btn"):
             st.session_state.user = None
-            st.session_state.openai_api_key = None
+            st.session_state.session_token = None
             st.session_state.report = None
             st.session_state.show_results = False
             st.session_state.view_saved = None
@@ -2633,7 +2665,7 @@ with col_right:
                 
                 dash_kw = st.text_input("Target Keyword", placeholder="Target Keyword (optional — e.g. 'best python seo tools')", label_visibility="collapsed", key="dash_input_kw")
 
-                has_api_key = bool(st.session_state.get('openai_api_key') or os.environ.get('OPENAI_API_KEY'))
+                has_api_key = bool(os.environ.get('OPENAI_API_KEY', '').strip())
                 st.markdown('<div class="lp-options-box">', unsafe_allow_html=True)
                 opt_c1, opt_c2, opt_c3 = st.columns([1.1, 1, 1.2])
                 with opt_c1:
@@ -2641,7 +2673,7 @@ with col_right:
                 with opt_c2:
                     dash_broken = st.checkbox("🔗 Broken Links", value=False, help="Checks for broken internal and external links")
                 with opt_c3:
-                    dash_ai_test = st.checkbox("🤖 Live AI Test", value=has_api_key, disabled=not has_api_key, help="Requires OpenAI API key in Settings")
+                    dash_ai_test = st.checkbox("🤖 Live AI Test", value=has_api_key, disabled=not has_api_key, help="Requires OPENAI_API_KEY in .env")
                 st.markdown('</div>', unsafe_allow_html=True)
 
                 dash_submit = st.form_submit_button("Run GEO Audit  →", use_container_width=True)
@@ -2694,7 +2726,7 @@ with col_right:
                 _dash_cb = _make_progress_callback(hero_slot, dom)
 
                 _dash_cb(5, "Preparing analysis...")
-                api_key = (st.session_state.get('openai_api_key') or os.environ.get('OPENAI_API_KEY', '')) if dash_ai_test else ''
+                api_key = os.environ.get('OPENAI_API_KEY', '').strip() if dash_ai_test else ''
                 report = run_audit(
                     norm_url, dash_email, dash_kw.strip(),
                     check_broken_links=dash_broken, full_site=dash_full_site,

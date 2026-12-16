@@ -101,7 +101,7 @@ def init_ai_support_state():
 # ── 3. INTELLIGENT QUERY & FALLBACK MATCHER ───────────────────────────────────
 def get_ai_response(user_query: str, user_name: str = "", user_website: str = "") -> str:
     """Generate assistant response via OpenAI if available, or rich contextual knowledge fallback."""
-    openai_key = st.session_state.get("openai_api_key") or os.environ.get("OPENAI_API_KEY", "")
+    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
     
     # Try OpenAI first if available
     if openai_key and len(user_query.strip()) > 2:
